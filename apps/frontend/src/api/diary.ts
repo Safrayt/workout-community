@@ -24,6 +24,12 @@ import type { NewWorkoutEntryPhoto } from "../types/newWorkoutEntry";
 import type { HomeActivityMarker } from "../types/homeActivityMarker";
 import type { MuscleLoad } from "../types/muscleLoad";
 import type { MuscleGroupKey } from "../types/exercise";
+import type { MyExercise, MyExerciseDetail } from "../types/myExercise";
+import type { MovementType } from "../types/exercise";
+import type {
+    PerformedExercise,
+    PerformedExerciseUnit,
+} from "../types/performedExercise";
 
 // =====================================================================
 // Записи тренировок
@@ -423,4 +429,151 @@ export async function downloadDiaryExport(): Promise<void> {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+}
+
+// =====================================================================
+// Схема записи: обновление выполненных упражнений
+// =====================================================================
+
+/**
+ * Обновляет только список выполненных упражнений записи. Серверный
+ * PUT /diary/entries/{id} обновляет лишь переданные поля, поэтому
+ * остальное содержимое записи не трогаем. Используется, когда
+ * выполнение комплекса отмечается из его карточки: вписанные подходы
+ * должны попасть в запись (и дальше — в «Мои упражнения»).
+ */
+export async function updateWorkoutEntryExercises(
+    id: string,
+    exercises: PerformedExercise[]
+): Promise<void> {
+    await apiFetch(`/diary/entries/${id}`, {
+        method: "PUT",
+        body: {
+            exercises: exercises.map((exercise) => ({
+                exercise_id: exercise.exerciseId,
+                name: exercise.name,
+                unit: exercise.unit,
+                sets: exercise.sets,
+                weight_kg: exercise.weightKg ?? null,
+            })),
+        },
+    });
+}
+
+// =====================================================================
+// Мои упражнения
+// =====================================================================
+
+type ApiMyExerciseSparkPoint = {
+    date: string;
+    total: number;
+    best_set: number;
+};
+
+type ApiMyExerciseSummary = {
+    exercise_id: string;
+    name: string;
+    unit: "reps" | "seconds";
+    movement_type: string;
+    workouts_count: number;
+    total_sets: number;
+    total_volume: number;
+    max_set: number;
+    first_date: string | null;
+    last_date: string | null;
+    max_weight_kg: number | null;
+    max_assist_kg: number | null;
+    last_weight_kg: number | null;
+    with_weight_count: number;
+    with_assist_count: number;
+    program_schemes_count: number;
+    complexes_count: number;
+    points: ApiMyExerciseSparkPoint[];
+};
+
+type ApiMyExerciseHistoryPoint = {
+    entry_id: number;
+    date: string;
+    title: string;
+    sets: number[];
+    total: number;
+    best_set: number;
+    weight_kg: number | null;
+    via_program_scheme: boolean;
+    via_complex: boolean;
+};
+
+function mapApiMyExerciseSummary(
+    summary: ApiMyExerciseSummary
+): MyExercise {
+    return {
+        exerciseId: summary.exercise_id,
+        name: summary.name,
+        unit: summary.unit,
+        movementType: (summary.movement_type || null) as MovementType | null,
+        workoutsCount: summary.workouts_count,
+        totalSets: summary.total_sets,
+        totalVolume: summary.total_volume,
+        maxSet: summary.max_set,
+        firstDate: summary.first_date ?? "",
+        lastDate: summary.last_date ?? "",
+        maxWeightKg: summary.max_weight_kg ?? undefined,
+        maxAssistKg: summary.max_assist_kg ?? undefined,
+        lastWeightKg: summary.last_weight_kg ?? undefined,
+        withWeightCount: summary.with_weight_count,
+        withAssistCount: summary.with_assist_count,
+        programSchemesCount: summary.program_schemes_count,
+        complexesCount: summary.complexes_count,
+        points: summary.points.map((point) => ({
+            date: point.date,
+            total: point.total,
+            bestSet: point.best_set,
+        })),
+    };
+}
+
+/**
+ * Плашки упражнений текущего пользователя (раздел «Мои упражнения»,
+ * GET /diary/my-exercises). Эндпоинт личный: сервер отдаёт только
+ * данные самого пользователя, поэтому userId сюда не передаётся.
+ */
+export async function listMyExercises(): Promise<MyExercise[]> {
+    const apiItems = await apiFetch<ApiMyExerciseSummary[]>(
+        "/diary/my-exercises"
+    );
+
+    return apiItems.map(mapApiMyExerciseSummary);
+}
+
+/**
+ * Детальная статистика по одному упражнению. unit можно не передавать —
+ * сервер возьмёт единицу последнего выполнения; из списка плашек
+ * единица всегда приходит в адресе страницы (см. myExerciseStatsPath).
+ */
+export async function getMyExercise(
+    exerciseId: string,
+    unit?: PerformedExerciseUnit
+): Promise<MyExerciseDetail> {
+    const apiDetail = await apiFetch<
+        ApiMyExerciseSummary & { history: ApiMyExerciseHistoryPoint[] }
+    >(
+        `/diary/my-exercises/${encodeURIComponent(exerciseId)}${buildQuery({
+            unit,
+        })}`
+    );
+
+    return {
+        ...mapApiMyExerciseSummary(apiDetail),
+        history: apiDetail.history.map((point) => ({
+            entryId: String(point.entry_id),
+            date: point.date,
+            title: point.title,
+            sets: point.sets,
+            total: point.total,
+            bestSet: point.best_set,
+            weightKg: point.weight_kg ?? undefined,
+            viaProgramScheme: point.via_program_scheme,
+            viaComplex: point.via_complex,
+        })),
+    };
 }

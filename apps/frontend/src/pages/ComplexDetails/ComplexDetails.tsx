@@ -7,8 +7,8 @@ import ComplexScheme from "../../components/ComplexScheme/ComplexScheme";
 import ProgramSchemeContent from "../../components/ProgramSchemeContent/ProgramSchemeContent";
 import Button from "../../components/ui/Button/Button";
 import ComplexSchemeView from "../../components/ComplexSchemeView/ComplexSchemeView";
-import ComplexLeaderboard from "../../components/ComplexLeaderboard/ComplexLeaderboard";
 import ComplexBestResult from "../../components/ComplexBestResult/ComplexBestResult";
+import ComplexHistory from "../../components/ComplexHistory/ComplexHistory";
 import ComplexCompletionHistory from "../../components/ComplexCompletionHistory/ComplexCompletionHistory";
 import ComplexCompletionForm from "../../components/ComplexCompletionForm/ComplexCompletionForm";
 import ComplexComments from "../../components/ComplexComments/ComplexComments";
@@ -31,7 +31,6 @@ import { useAuth, useCurrentUser } from "../../context/CurrentUserContext";
 import { complexTypeLabels } from "../../constants/complexTypes";
 import { movementTypeColors, movementTypeLabels } from "../../constants/movementTypes";
 import { muscleGroupLabels } from "../../constants/muscleGroups";
-import { findBestCompletion } from "../../utils/complexResult";
 import { getComplexMuscles } from "../../utils/complexMuscles";
 
 type PanelState =
@@ -156,8 +155,6 @@ export default function ComplexDetails() {
             </div>
         );
     }
-
-    const best = findBestCompletion(complexDef, completions);
 
     async function handleCreate(data: NewComplexCompletion) {
         await addCompletion(complexDef!.id, data);
@@ -359,7 +356,6 @@ export default function ComplexDetails() {
                         <ComplexSchemeView
                             scheme={complexDef.scheme}
                             note={complexDef.schemeNote}
-                            resultMetrics={complexDef.resultMetrics}
                         />
                     </section>
                 ) : (
@@ -470,17 +466,28 @@ export default function ComplexDetails() {
             }
 
             <section className="complex-details__section">
-                <h2 className="complex-details__section-title">Результаты</h2>
+                <h2 className="complex-details__section-title">
+                    История выполнений
+                </h2>
 
                 <div className="complex-details__panel">
                     {
-                        // completions меняется при добавлении, правке и
-                        // удалении своего выполнения — рейтинг перезагрузится.
+                        user ? (
+                            <ComplexHistory complexId={complexDef.id} />
+                        ) : (
+                            <p className="complex-details__login-hint">
+                                <Link
+                                    to="/login"
+                                    state={{
+                                        from: location.pathname + location.search,
+                                    }}
+                                >
+                                    Войдите
+                                </Link>
+                                , чтобы видеть историю выполнений комплекса.
+                            </p>
+                        )
                     }
-                    <ComplexLeaderboard
-                        complexDef={complexDef}
-                        refreshKey={completions}
-                    />
                 </div>
             </section>
 
@@ -488,8 +495,6 @@ export default function ComplexDetails() {
                 {
                     user ? (
                         <ComplexBestResult
-                            complexDef={complexDef}
-                            best={best}
                             onMarkCompletion={() => setPanel({ mode: "create" })}
                             onShowHistory={() => setPanel({ mode: "history" })}
                         />
@@ -513,7 +518,7 @@ export default function ComplexDetails() {
             {
                 panel.mode === "history" && (
                     <section className="complex-details__section">
-                        <h2 className="complex-details__section-title">История выполнений</h2>
+                        <h2 className="complex-details__section-title">История моих выполнений</h2>
 
                         <ComplexCompletionHistory
                             complexDef={complexDef}

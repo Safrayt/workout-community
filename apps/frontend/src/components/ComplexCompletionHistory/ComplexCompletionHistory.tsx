@@ -1,22 +1,16 @@
 import { Link } from "react-router-dom";
 
 import Button from "../ui/Button/Button";
-
-import "../../styles/components/complex-completion-history.css";
-
 import type { Complex } from "../../types/complex";
 import type { ComplexCompletion } from "../../types/complexCompletion";
 
 import { formatDate } from "../../utils/formatDate";
-import { formatCompletionResult } from "../../utils/complexResult";
-import { getWorkoutEntryPath } from "../../utils/diaryPaths";
-
-import { useCurrentUser } from "../../context/CurrentUserContext";
 
 type ComplexCompletionHistoryProps = {
 
     complexDef: Complex;
 
+    /** Выполнения — сервер отдаёт их по убыванию даты (новые выше). */
     completions: ComplexCompletion[];
 
     onEdit: (completion: ComplexCompletion) => void;
@@ -25,24 +19,22 @@ type ComplexCompletionHistoryProps = {
 
 };
 
+/**
+ * Список выполнений комплекса: дата, ссылка на запись дневника, к
+ * которой привязано выполнение, и действия с выполнением. Показатели
+ * результата убраны: комплекс — шаблон схемы, а не соревнование.
+ */
 export default function ComplexCompletionHistory({
     complexDef,
     completions,
     onEdit,
     onDelete,
 }: ComplexCompletionHistoryProps) {
-    // История выполнений всегда личная — записи дневника, на которые
-    // она ссылается, принадлежат текущему пользователю.
-    const { currentUser } = useCurrentUser();
-
-    const sorted = [...completions].sort(
-        (a, b) => new Date(b.completedDate).getTime() - new Date(a.completedDate).getTime()
-    );
-
-    if (sorted.length === 0) {
+    if (completions.length === 0) {
         return (
             <p className="complex-completion-history__empty">
-                Ты ещё не выполнял этот комплекс.
+                Выполнений пока нет.{" "}
+                {complexDef.name} — отличный повод добавить первое!
             </p>
         );
     }
@@ -50,46 +42,54 @@ export default function ComplexCompletionHistory({
     return (
         <ul className="complex-completion-history">
             {
-                sorted.map((completion) => (
-                    <li key={completion.id} className="complex-completion-history__item">
-                        <div className="complex-completion-history__main">
+                completions.map((completion) => (
+                    <li
+                        key={completion.id}
+                        className="complex-completion-history__item"
+                    >
+                        <div className="complex-completion-history__row">
                             <span className="complex-completion-history__date">
                                 {formatDate(completion.completedDate)}
                             </span>
 
-                            <span className="complex-completion-history__result">
-                                {formatCompletionResult(complexDef, completion)}
-                            </span>
-                        </div>
-
-                        <div className="complex-completion-history__footer">
                             {
-                                completion.diaryEntryId ? (
+                                completion.diaryEntryId && (
                                     <Link
-                                        to={getWorkoutEntryPath(
-                                            currentUser.nickname,
-                                            completion.diaryEntryId
-                                        )}
-                                        className="complex-completion-history__diary-link"
+                                        to={`/diary/${completion.diaryEntryId}`}
+                                        className="complex-completion-history__entry"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
                                     >
-                                        Открыть запись
+                                        Запись в дневнике
                                     </Link>
-                                ) : (
-                                    <span className="complex-completion-history__no-diary">
-                                        ⚠ Запись дневника больше недоступна
-                                    </span>
                                 )
                             }
 
-                            <div className="complex-completion-history__actions">
-                                <Button variant="outline" onClick={() => onEdit(completion)}>
-                                    Редактировать
-                                </Button>
+                            {
+                                completion.viaAssistant && (
+                                    <span className="complex-completion-history__badge">
+                                        с помощником
+                                    </span>
+                                )
+                            }
+                        </div>
 
-                                <Button variant="outline" onClick={() => onDelete(completion)}>
-                                    Удалить
-                                </Button>
-                            </div>
+                        <div className="complex-completion-history__actions">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => onEdit(completion)}
+                            >
+                                Изменить
+                            </Button>
+
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => onDelete(completion)}
+                            >
+                                Удалить
+                            </Button>
                         </div>
                     </li>
                 ))

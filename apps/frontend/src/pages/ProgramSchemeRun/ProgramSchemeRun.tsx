@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import Button from "../../components/ui/Button/Button";
-import ComplexRunResult from "../../components/ComplexRunResult/ComplexRunResult";
 
 import "../../styles/components/program-scheme-run.css";
 
@@ -12,12 +11,6 @@ import { useProgramScheme } from "../../hooks/useProgramScheme";
 import { useWakeLock } from "../../hooks/useWakeLock";
 import type { Complex } from "../../types/complex";
 import type { Exercise } from "../../types/exercise";
-import {
-    buildRunResultFields,
-    pickManualFields,
-    validateManualResult,
-    type ManualResultFields,
-} from "../../utils/complexRunResult";
 import type { WorkoutEntryPrefill } from "../../types/newWorkoutEntry";
 import type { ProgramBlockItem, ProgramScheme } from "../../types/program";
 import {
@@ -42,7 +35,6 @@ import {
     emomContinues,
     emomPanel,
     emomRepsFor,
-    computeRunTotals,
     describeStepName,
     setTogetherReps,
     setEmomReps,
@@ -995,11 +987,6 @@ export function RunScreen({
 }) {
     const isComplex = complexDef !== undefined;
 
-    // Результат комплекса: показатели, которые помощник не считает
-    // (человек вводит их на экране завершения), и что в них не так.
-    const [manualResult, setManualResult] = useState<ManualResultFields>({});
-    const [resultError, setResultError] = useState<string | null>(null);
-
     const navigate = useNavigate();
     const { exercises } = useExercises();
 
@@ -1106,8 +1093,6 @@ export function RunScreen({
         clearSavedRun(ids);
         setSaved(null);
         signalledRef.current = "";
-        setManualResult({});
-        setResultError(null);
         setState(createRun(ids, Date.now()));
     }
 
@@ -1200,26 +1185,12 @@ export function RunScreen({
         let complexCompletion: object | undefined;
 
         if (complexDef) {
-            const problem = validateManualResult(
-                complexDef.resultMetrics,
-                manualResult
-            );
-
-            if (problem) {
-                setResultError(problem);
-                return;
-            }
-
-            // Выполнение привязывается к записи всегда — даже если вносить
-            // в него нечего: иначе запись не подтверждала бы комплекс.
+            // Выполнение привязывается к записи всегда: без неё запись
+            // не подтверждала бы комплекс. Показатели результата убраны —
+            // комплекс это шаблон схемы, а не соревновательный формат.
             complexCompletion = {
                 complexId: complexDef.id,
                 complexName: complexDef.name,
-                ...buildRunResultFields(
-                    complexDef.resultMetrics,
-                    computeRunTotals(steps, state, Date.now())
-                ),
-                ...pickManualFields(complexDef.resultMetrics, manualResult),
             };
         }
 
@@ -1234,8 +1205,6 @@ export function RunScreen({
     function handleRestart() {
         clearSavedRun(ids);
         signalledRef.current = "";
-        setManualResult({});
-        setResultError(null);
         setState(createRun(ids, Date.now()));
     }
 
@@ -1405,25 +1374,9 @@ export function RunScreen({
                         name={describeStepName(step, nameOf)}
                         description={finishDescription}
                         backTo={backTo}
-                        extra={
-                            complexDef ? (
-                                <ComplexRunResult
-                                    manual={manualResult}
-                                    onManualChange={setManualResult}
-                                    error={resultError}
-                                    onErrorChange={setResultError}
-                                    complexDef={complexDef}
-                                    fields={buildRunResultFields(
-                                        complexDef.resultMetrics,
-                                        computeRunTotals(steps, state, now)
-                                    )}
-                                    description={finishDescription}
-                                />
-                            ) : undefined
-                        }
                         createEntryHint={
                             complexDef
-                                ? "Результат комплекса добавится к новой записи автоматически."
+                                ? "Выполнение комплекса будет привязано к новой записи автоматически."
                                 : undefined
                         }
                         onResult={(value) =>

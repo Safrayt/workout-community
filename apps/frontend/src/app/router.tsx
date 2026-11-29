@@ -160,6 +160,21 @@ export const router = createBrowserRouter([
         lazy: lazyPage(() => import("../pages/PastEvents/PastEvents")),
       },
       {
+        // Раздел «Мои упражнения» — личная аналитика по записям
+        // дневника, поэтому маршруты только под /profile (без
+        // гостевого варианта для /u/:username), как у настроек.
+        path: "profile/exercises",
+        handle: { title: "Мои упражнения" } satisfies RouteHandle,
+        lazy: lazyPage(() => import("../pages/MyExercises/MyExercises")),
+      },
+      {
+        path: "profile/exercises/:exerciseId",
+        handle: { title: "Моя статистика" } satisfies RouteHandle,
+        lazy: lazyPage(
+          () => import("../pages/MyExerciseDetails/MyExerciseDetails")
+        ),
+      },
+      {
         path: "achievements",
         handle: { title: "Достижения" } satisfies RouteHandle,
         lazy: lazyPage(() => import("../pages/Achievements/Achievements")),
@@ -296,13 +311,6 @@ export const router = createBrowserRouter([
           path: "complexes/:id/run",
           lazy: lazyPage(() => import("../pages/ComplexRun/ComplexRun")),
           handle: { title: "Прохождение комплекса" } satisfies RouteHandle,
-      },
-      {
-          // «Все результаты» — рейтинг по всем пользователям. Открыт
-          // и гостям; каталогу комплексов нужен только ComplexProvider.
-          path: "complexes/:id/results",
-          lazy: lazyPage(() => import("../pages/ComplexResults/ComplexResults")),
-          handle: { guest: ["complexes"] } satisfies RouteHandle,
       },
       {
           path: "complexes/:id/edit",

@@ -1,0 +1,863 @@
+/* Раздел «Мои упражнения»: сворачиваемые секции по типам движения,
+   плашки в форме карточки из базы знаний (цветная полоска типа,
+   квадратная зона с двумя спарклайнами вместо фото), страница детальной
+   статистики и график динамики (ExerciseVolumeChart). */
+
+/* ---------- Секции списка ---------- */
+
+.my-exercises-groups {
+    display: grid;
+    gap: 20px;
+}
+
+.my-exercises-group__header {
+    margin: 0 0 10px;
+    font-size: 1.05rem;
+}
+
+.my-exercises-group__toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+
+    padding: 6px 8px;
+
+    background: none;
+    border: none;
+    border-radius: 8px;
+
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.my-exercises-group__toggle:hover {
+    background: rgba(0, 0, 0, 0.04);
+}
+
+.my-exercises-group__dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+}
+
+.my-exercises-group__title {
+    font-weight: 600;
+}
+
+.my-exercises-group__count {
+    padding: 1px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+
+    font-size: 0.8rem;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+.my-exercises-group__chevron {
+    margin-left: auto;
+
+    font-size: 0.9rem;
+    line-height: 1;
+
+    transition: transform 0.15s ease;
+}
+
+.my-exercises-group__chevron--open {
+    transform: rotate(180deg);
+}
+
+/* Сетка плашек — как у базы знаний. */
+.my-exercises-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+}
+
+/* ---------- Плашка упражнения ---------- */
+
+.my-exercise-card {
+    --movement-color: var(--color-primary);
+
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+
+    height: 100%;
+    padding: 16px;
+
+    cursor: pointer;
+
+    background: var(--color-surface, #fff);
+    border: 1px solid var(--color-border, rgba(0, 0, 0, 0.12));
+    border-radius: 12px;
+
+    transition: border-color 0.15s ease;
+}
+
+.my-exercise-card:hover {
+    border-color: var(--movement-color);
+}
+
+/* Заголовок: название слева, тип движения справа. */
+.my-exercise-card__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.my-exercise-card__name {
+    margin: 0;
+
+    font-size: 16px;
+    line-height: 1.3;
+}
+
+.my-exercise-card__type {
+    flex: 0 0 auto;
+
+    padding: 2px 10px;
+
+    background: color-mix(in srgb, var(--movement-color) 14%, white);
+    border-radius: 999px;
+
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--movement-color);
+}
+
+/* Сводка: всего / тренировок. */
+.my-exercise-card__summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.my-exercise-card__summary-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.my-exercise-card__summary-item--right {
+    text-align: right;
+}
+
+.my-exercise-card__summary-label {
+    font-size: 12px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+.my-exercise-card__summary-value {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+/* Заголовки внутренних блоков и серая подсказка справа. */
+.my-exercise-card__section-title {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.my-exercise-card__hint {
+    font-size: 12px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+.my-exercise-card__chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+}
+
+/* Зона графика: невысокая широкая область в тон типа движения. */
+.my-exercise-card__charts {
+    height: 140px;
+    padding: 8px 10px;
+    box-sizing: border-box;
+
+    background: color-mix(in srgb, var(--movement-color) 8%, white);
+    border-radius: 10px;
+}
+
+/* График занимает всю зону. */
+.my-exercise-card__charts .sparkline-chart {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* Лучшие результаты: одна-две колонки. */
+.my-exercise-card__best {
+    display: flex;
+    gap: 24px;
+}
+
+.my-exercise-card__best > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.my-exercise-card__best-value {
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+.my-exercise-card__best-label {
+    font-size: 12px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+/* Варианты выполнения: строки «подпись — значение». */
+.my-exercise-card__variants {
+    display: grid;
+    gap: 6px;
+}
+
+.my-exercise-card__variant-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+
+    font-size: 12px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+.my-exercise-card__variant-row b {
+    color: inherit;
+    font-weight: 700;
+}
+
+/* Последняя тренировка. */
+.my-exercise-card__last {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.my-exercise-card__last .my-exercise-card__section-title {
+    flex: 1;
+}
+
+.my-exercise-card__last-date {
+    font-size: 12px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+.my-exercise-card__last-badge {
+    padding: 2px 8px;
+
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 999px;
+
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+/* Призыв к переходу. */
+.my-exercise-card__cta {
+    display: block;
+
+    padding: 10px 12px;
+
+    border: 1px solid var(--movement-color);
+    border-radius: 10px;
+
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+    color: var(--movement-color);
+
+    transition: background 0.15s ease;
+}
+
+.my-exercise-card__cta:hover {
+    background: color-mix(in srgb, var(--movement-color) 10%, transparent);
+}
+
+/* ---------- Фильтры (ТЗ п. 4) ---------- */
+
+.my-exercise-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0 0 16px;
+}
+
+.my-exercise-filters__group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.my-exercise-filters__caption {
+    min-width: 130px;
+
+    font-size: 0.8rem;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+.my-exercise-filters__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* Склеенные кнопки: группа читается как единый переключатель, а не
+   как отдельные элементы. */
+.my-exercise-filters__row--joined {
+    gap: 0;
+}
+
+.my-exercise-filters__row--joined .my-exercise-chip {
+    border-radius: 0;
+    margin-left: -1px;
+}
+
+.my-exercise-filters__row--joined .my-exercise-chip:first-child {
+    margin-left: 0;
+    border-top-left-radius: 999px;
+    border-bottom-left-radius: 999px;
+}
+
+.my-exercise-filters__row--joined .my-exercise-chip:last-child {
+    border-top-right-radius: 999px;
+    border-bottom-right-radius: 999px;
+}
+
+.my-exercise-filters__row--joined .my-exercise-chip--active {
+    position: relative;
+    z-index: 1;
+}
+
+/* Мобильный: «склеенный» сегмент при переносе на вторую строку ломается
+   (рваные скругления, смещённые границы). Возвращаем обычные пилюли,
+   подпись группы встаёт над кнопками. */
+@media (max-width: 640px) {
+    .my-exercise-filters__group {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+    }
+
+    .my-exercise-filters__caption {
+        min-width: 0;
+    }
+
+    .my-exercise-filters__row--joined {
+        gap: 6px;
+    }
+
+    .my-exercise-filters__row--joined .my-exercise-chip {
+        margin-left: 0;
+        border-radius: 999px;
+    }
+}
+
+.my-exercise-chip {
+    padding: 6px 12px;
+
+    background: none;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 999px;
+
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.my-exercise-chip:hover {
+    border-color: rgba(0, 0, 0, 0.45);
+}
+
+/* Активная кнопка: полупрозрачная подложка от цвета текста (color-mix
+   в проекте уже используется) и обводка. НЕ инвертируем цвета фона и
+   текста: currentColor в background вычисляется от уже перекрашенного
+   текста и даёт невидимую белую кнопку. */
+.my-exercise-chip--active {
+    border-color: currentColor;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    font-weight: 600;
+}
+
+/* ---------- Шапка блока с переключателем ---------- */
+
+.my-exercise-chart-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
+.my-exercise-chart-head .my-exercise-detail__heading {
+    margin: 20px 0 10px;
+}
+
+/* ---------- Типографика страницы статистики ---------- */
+
+/* Заголовок страницы — 26px (иерархия: 24–28 px). */
+.my-exercise-page .section__title {
+    font-size: 26px;
+    line-height: 1.2;
+}
+
+/* ---------- Детальная страница ---------- */
+
+.my-exercises-empty {
+    padding: 8px 0;
+}
+
+.my-exercise-detail__subtitle {
+    margin: 0 0 16px;
+    font-size: 0.9em;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+/* Сводка: 4 колонки на широком, 2 на планшете и мобильном. */
+.my-exercise-stats {
+    margin: 0 0 16px;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    /* Карточки строки одинаковой высоты, чтобы значения не «плясали». */
+    grid-auto-rows: 1fr;
+}
+
+@media (max-width: 1024px) {
+    .my-exercise-stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.my-exercise-stats__item {
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--color-border, rgba(0, 0, 0, 0.12));
+    border-radius: 12px;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+/* Максимальный результат выделяем — не та же выразительность, что у
+   остальных карточек. */
+.my-exercise-stats__item--accent {
+    border-color: var(--color-primary, currentColor);
+    background: color-mix(in srgb, var(--color-primary, currentColor) 8%, transparent);
+}
+
+.my-exercise-stats__item--accent .my-exercise-stats__value {
+    font-weight: 700;
+}
+
+@media (max-width: 640px) {
+    .my-exercise-stats {
+        gap: 8px;
+    }
+
+    .my-exercise-stats__item {
+        padding: 10px;
+    }
+
+    .my-exercise-stats__value {
+        font-size: 24px;
+    }
+
+    .my-exercise-stats__label {
+        font-size: 12px;
+    }
+}
+
+.my-exercise-stats__label {
+    font-size: 13px;
+    color: var(--color-text-secondary, #4b4b4b);
+    margin-bottom: 4px;
+}
+
+/* Значение у нижнего края карточки — все числа строки на одной
+   горизонтали независимо от переноса текста. */
+.my-exercise-stats__value {
+    margin: auto 0 0;
+    padding-top: 4px;
+    font-size: 30px;
+    font-weight: 600;
+    line-height: 1.15;
+}
+
+/* Использование упражнения: мини-заголовок + строки фактов. */
+.my-exercise-usage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 20px;
+
+    margin: 0 0 16px;
+}
+
+.my-exercise-usage__caption {
+    width: 100%;
+
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+.my-exercise-usage__item {
+    font-size: 12px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+/* ---------- Графики динамики ---------- */
+
+.exercise-chart-wrap {
+    display: grid;
+    gap: 6px;
+}
+
+.exercise-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+
+    font-size: 0.75rem;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+.exercise-chart-legend__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.exercise-chart-legend__swatch {
+    width: 18px;
+    height: 0;
+    border-top: 2px solid currentColor;
+}
+
+.exercise-chart-legend__swatch--dashed {
+    border-top-style: dashed;
+    opacity: 0.7;
+}
+
+.exercise-chart {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+/* Мобильные устройства: ось листается панорамой, см. sticky ниже. */
+.exercise-chart-scroll {
+    overflow-x: auto;
+}
+
+/* SVG при панораме «прилипает» к левому краю прокручиваемой области —
+   двигается ось, а не сам график. */
+.exercise-chart-scroll .exercise-chart {
+    position: sticky;
+    left: 0;
+
+    width: 100%;
+    display: block;
+}
+
+/* Горизонтальные линии сетки. */
+.exercise-chart__grid {
+    stroke: currentColor;
+    stroke-width: 1;
+    opacity: 0.1;
+}
+
+.exercise-chart__axis {
+    stroke: currentColor;
+    stroke-width: 1;
+    opacity: 0.25;
+}
+
+.exercise-chart__label {
+    font-size: 11px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+/* Заливка под линией графика объёма — в тон линии. */
+.exercise-chart__area {
+    fill: color-mix(in srgb, var(--color-accent, #3182ce) 12%, transparent);
+    stroke: none;
+}
+
+.exercise-chart__line {
+    stroke: var(--color-accent, #3182ce);
+    stroke-width: 2;
+    opacity: 0.9;
+}
+
+/* Сглаженная средняя линия. */
+.exercise-chart__average {
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
+    opacity: 0.45;
+}
+
+.exercise-chart__point {
+    fill: currentColor;
+    cursor: pointer;
+    outline: none;
+}
+
+.exercise-chart__point--selected {
+    stroke: currentColor;
+    stroke-width: 2;
+    fill: var(--color-surface, #fff);
+}
+
+/* Подсказка точки — компактная карточка: мелкая серая дата, крупное
+   значение, мелкие детали, акцентная ссылка. */
+.exercise-chart__tooltip rect {
+    fill: var(--color-surface, #fff);
+    stroke: var(--color-border, rgba(0, 0, 0, 0.15));
+    stroke-width: 1;
+    opacity: 0.98;
+}
+
+.exercise-chart__tooltip-date {
+    font-size: 11px;
+    fill: var(--color-text-secondary, #4b4b4b);
+}
+
+.exercise-chart__tooltip-value {
+    font-size: 18px;
+    font-weight: 700;
+    fill: currentColor;
+}
+
+.exercise-chart__tooltip-link {
+    font-size: 11px;
+    font-weight: 600;
+    fill: var(--color-accent, #3182ce);
+    cursor: pointer;
+}
+
+/* ---------- Личные рекорды (ТЗ п. 8) ---------- */
+
+/* Три карточки в первом ряду, две во втором: пять карточек в одну
+   строку получались слишком узкими, подписи переносились и мелкий
+   текст становился нечитаемым. */
+.my-exercise-records {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
+
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+
+@media (max-width: 720px) {
+    .my-exercise-records {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .my-exercise-records {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+    }
+
+    .my-exercise-records__item {
+        padding: 10px;
+    }
+
+    .my-exercise-records__value {
+        font-size: 24px;
+    }
+
+    .my-exercise-records__label {
+        font-size: 12px;
+    }
+}
+
+.my-exercise-records__item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    padding: 14px 16px;
+
+    border: 1px solid var(--color-border, rgba(0, 0, 0, 0.12));
+    border-radius: 12px;
+
+    cursor: pointer;
+
+    transition: border-color 0.15s ease;
+}
+
+.my-exercise-records__item:hover,
+.my-exercise-records__item:focus-visible {
+    border-color: rgba(0, 0, 0, 0.4);
+    outline: none;
+}
+
+/* Агрегаты за неделю/месяц: перехода к записи нет — не кликабельны. */
+.my-exercise-records__item--static {
+    cursor: default;
+}
+
+.my-exercise-records__item--static:hover {
+    border-color: var(--color-border, rgba(0, 0, 0, 0.12));
+}
+
+/* Компоновка по макету: крупное значение, под ним короткая подпись,
+   ниже дата. */
+.my-exercise-records__value {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.15;
+
+    /* Тёмно-зелёный акцент портала для рекордов. */
+    color: var(--color-primary-dark, #276749);
+}
+
+.my-exercise-records__label {
+    font-size: 13px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+.my-exercise-records__date {
+    margin-top: 6px;
+
+    font-size: 12px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+.my-exercise-records__variant {
+    font-size: 11px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+/* Сглаженная средняя линия на графике объёма. */
+.exercise-chart__average {
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
+    opacity: 0.45;
+}
+
+
+/* ---------- Превью «Моих упражнений» в профиле ---------- */
+
+.profile-my-exercises {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+
+    display: grid;
+    gap: 8px;
+}
+
+/* Компактная строка-плашка: название и цифры слева, тип и стрелка
+   справа. Занимает намного меньше места, чем полная плашка. */
+.profile-my-exercise {
+    --movement-color: var(--color-primary);
+
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    padding: 10px 14px;
+
+    border: 1px solid var(--color-border, rgba(0, 0, 0, 0.12));
+    border-left: 4px solid var(--movement-color);
+    border-radius: 10px;
+
+    text-decoration: none;
+    color: inherit;
+
+    transition: border-color 0.15s ease;
+}
+
+.profile-my-exercise:hover {
+    border-color: var(--movement-color);
+}
+
+.profile-my-exercise__main {
+    flex: 1;
+    min-width: 0;
+
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.profile-my-exercise__name {
+    font-size: 14px;
+}
+
+.profile-my-exercise__meta {
+    font-size: 12px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+.profile-my-exercise__type {
+    flex: 0 0 auto;
+
+    padding: 2px 10px;
+
+    background: color-mix(in srgb, var(--movement-color) 14%, white);
+    border-radius: 999px;
+
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--movement-color);
+}
+
+.profile-my-exercise__arrow {
+    flex: 0 0 auto;
+
+    font-size: 14px;
+    color: var(--color-text-secondary, #4b4b4b);
+}
+
+/* ---------- Поиск по названию на странице списка ---------- */
+
+.my-exercises-search {
+    width: 100%;
+    box-sizing: border-box;
+
+    margin: 0 0 16px;
+    padding: 10px 14px;
+
+    font: inherit;
+    font-size: 14px;
+
+    background: var(--color-surface, #fff);
+    border: 1px solid var(--color-border, rgba(0, 0, 0, 0.18));
+    border-radius: 10px;
+}
+
+.my-exercises-search:focus {
+    outline: none;
+    border-color: var(--color-accent, #3182ce);
+}

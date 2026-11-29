@@ -49,7 +49,6 @@ function complexToFormValue(complex: Complex): NewComplex {
         scheme: complex.autoScheme ? [] : schemeForForm(complex),
         autoScheme: complex.autoScheme,
         schemeNote: complex.schemeNote ?? "",
-        resultMetrics: complex.resultMetrics,
         instructions: complex.instructions ?? "",
         restrictions: complex.restrictions ?? "",
     };
@@ -98,8 +97,8 @@ export default function ComplexEdit() {
     async function handleDelete() {
         const confirmed = window.confirm(
             `Удалить комплекс «${complexDef!.name}»?\n\n` +
-                "Вместе с ним навсегда удалятся результаты его выполнения " +
-                "у всех пользователей и все комментарии к нему. " +
+                "Вместе с ним навсегда удалятся выполнения у всех " +
+                "пользователей и все комментарии к нему. " +
                 "Это действие нельзя отменить."
         );
 
@@ -139,8 +138,8 @@ export default function ComplexEdit() {
                               .join(" — ")
                         : undefined
                 }
-                submitLabel="Сохранить"
                 isEditing
+                submitLabel="Сохранить"
                 onSubmit={handleSubmit}
                 onCancel={() => navigate(`/complexes/${complexDef.id}`)}
             />
@@ -162,14 +161,14 @@ export default function ComplexEdit() {
 
                         <ul className="complex-form-page__warning-list">
                             <li>сам комплекс и его страница — ссылки на неё перестанут работать;</li>
-                            <li>результаты выполнения комплекса у всех пользователей;</li>
+                            <li>выполнения комплекса у всех пользователей;</li>
                             <li>все комментарии к комплексу.</li>
                         </ul>
                     </div>
 
                     <div className="complex-form-page__notice">
                         Записи в дневниках пользователей останутся — пропадёт только
-                        привязанный к ним результат этого комплекса.
+                        привязанное к ним выполнение этого комплекса.
                     </div>
 
                     <Button

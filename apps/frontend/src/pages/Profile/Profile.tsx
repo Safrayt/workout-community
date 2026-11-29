@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import Section from "../../components/ui/Section/Section";
@@ -25,6 +27,9 @@ import FavoritePlaygroundsSection from "../../components/FavoritePlaygroundsSect
 import RecoveryKeyNotice from "../../components/RecoveryKeyNotice/RecoveryKeyNotice";
 
 import "../../styles/components/profile.css";
+
+// Стили превью «Моих упражнений» (profile-my-exercise*).
+import "../../styles/components/my-exercises.css";
 
 import {
     useCurrentUser,
@@ -63,6 +68,18 @@ import {
 import {
     getUserWorkoutEntries,
 } from "../../utils/workoutEntries";
+
+import { listMyExercises } from "../../api/diary";
+import type { MyExercise } from "../../types/myExercise";
+import type { MovementType } from "../../types/exercise";
+import {
+    movementTypeColors,
+    movementTypeLabels,
+} from "../../constants/movementTypes";
+import {
+    myExerciseStatsPath,
+    unitShortLabel,
+} from "../../utils/myExercises";
 
 import {
     getCreatedEvents,
@@ -120,6 +137,34 @@ export default function Profile() {
         : currentUser;
 
     const isOwnProfile = user?.id === currentUser.id;
+
+    // До трёх последних упражнений для превью в разделе «Мои упражнения».
+    const [myExercises, setMyExercises] = useState<MyExercise[] | null>(null);
+
+    useEffect(() => {
+        if (!isOwnProfile) {
+            return;
+        }
+
+        let cancelled = false;
+
+        listMyExercises()
+            .then((items) => {
+                if (!cancelled) {
+                    setMyExercises(items.slice(0, 3));
+                }
+            })
+            .catch((error: unknown) => {
+                console.error(
+                    "Не удалось загрузить мои упражнения:",
+                    error
+                );
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isOwnProfile]);
 
     const canViewDiary =
         isOwnProfile ||
@@ -355,6 +400,121 @@ export default function Profile() {
                         className="profile-section"
                     >
                         <ProfileComplexes />
+                    </InfoSection>
+                )
+            }
+
+            {
+                // Мои упражнения — личная аналитика по записям дневника.
+                // В профиле — до трёх последних упражнений в компактном
+                // виде и кнопка ко всему списку. На сервере эндпоинты
+                // отдают тоже только свои данные.
+                isOwnProfile && (
+                    <InfoSection
+                        title="Мои упражнения"
+                        className="profile-section"
+                    >
+                        {
+                            myExercises === null ? (
+                                <div className="profile-empty">
+                                    <p>Загружаем…</p>
+                                </div>
+                            ) : myExercises.length === 0 ? (
+                                <div className="profile-empty">
+                                    <p>
+                                        Здесь появятся упражнения из твоих
+                                        тренировочных записей.
+                                    </p>
+
+                                    <Link to="/diary/create/workout">
+                                        <Button variant="primary">
+                                            Записать тренировку
+                                        </Button>
+                                    </Link>
+                                </div>
+                            ) : (
+                                <>
+                                    <ul className="profile-my-exercises">
+                                        {
+                                            myExercises.map((item) => (
+                                                <li
+                                                    key={`${item.exerciseId}-${item.unit}`}
+                                                >
+                                                    <Link
+                                                        className="profile-my-exercise"
+                                                        style={
+                                                            {
+                                                                "--movement-color":
+                                                                    item.movementType
+                                                                        ? movementTypeColors[
+                                                                            item.movementType as MovementType
+                                                                        ]
+                                                                        : "var(--color-primary)",
+                                                            } as CSSProperties
+                                                        }
+                                                        to={myExerciseStatsPath(item)}
+                                                    >
+                                                        <span className="profile-my-exercise__main">
+                                                            <b className="profile-my-exercise__name">
+                                                                {item.name}
+                                                            </b>
+
+                                                            <span className="profile-my-exercise__meta">
+                                                                Всего{" "}
+                                                                {
+                                                                    item.totalVolume
+                                                                }{" "}
+                                                                {
+                                                                    unitShortLabel(
+                                                                        item.unit
+                                                                    )
+                                                                }
+                                                                {" · "}
+                                                                {
+                                                                    item.workoutsCount
+                                                                }{" "}
+                                                                {
+                                                                    item.workoutsCount === 1
+                                                                        ? "тренировка"
+                                                                        : "тренировок"
+                                                                }
+                                                            </span>
+                                                        </span>
+
+                                                        {
+                                                            item.movementType && (
+                                                                <span className="profile-my-exercise__type">
+                                                                    {
+                                                                        movementTypeLabels[
+                                                                            item.movementType as MovementType
+                                                                        ]
+                                                                    }
+                                                                </span>
+                                                            )
+                                                        }
+
+                                                        <span
+                                                            className="profile-my-exercise__arrow"
+                                                            aria-hidden="true"
+                                                        >
+                                                            →
+                                                        </span>
+                                                    </Link>
+                                                </li>
+                                            ))
+                                        }
+                                    </ul>
+
+                                    <ActionGroup>
+                                        <Link to="/profile/exercises">
+                                            <Button variant="secondary">
+                                                Все мои упражнения
+                                            </Button>
+                                        </Link>
+                                    </ActionGroup>
+                                </>
+                            )
+                        }
                     </InfoSection>
                 )
             }

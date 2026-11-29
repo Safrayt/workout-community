@@ -16,56 +16,11 @@ import type { ValidationError } from "../../validation";
 import { validateComplex } from "../../validation/complex";
 import { getFieldError } from "../../utils/validation.ts";
 
-import { complexTypeFilterOptions, metricLabels } from "../../constants/complexTypes";
+import { complexTypeFilterOptions } from "../../constants/complexTypes";
 import { movementTypeLabels } from "../../constants/movementTypes";
 import { useExercises } from "../../context/ExerciseContext";
-import type { MetricType, MovementType } from "../../types/complex";
+import type { MovementType } from "../../types/complex";
 import type { NewComplex } from "../../types/newComplex";
-
-/**
- * Что означает каждый показатель результата — для подсказки в форме.
- * autoText — как его считает помощник (только у комплексов со схемой для
- * помощника). Правило сравнения участников — то же, что в рейтинге
- * (routers/complexes.py, _leaderboard_metric).
- */
-const metricHelp: {
-    metric: MetricType;
-    text: string;
-    autoText?: string;
-}[] = [
-    {
-        metric: "time",
-        text: "Сколько времени ушло на весь комплекс. Чем меньше, тем лучше.",
-        autoText:
-            "С помощником подставляется само: от старта до финиша, вместе с отдыхом.",
-    },
-    {
-        metric: "reps",
-        text: "Сколько всего повторений сделано во всех упражнениях. Чем больше, тем лучше.",
-        autoText:
-            "С помощником считается само: складываются повторения, «максимум», а также повторения, отмеченные в AMRAP и EMOM. Упражнения на секунды без отметки повторений в сумму не входят.",
-    },
-    {
-        metric: "sets",
-        text: "Сколько подходов выполнено. Вводится вручную. Чем больше, тем лучше.",
-    },
-    {
-        metric: "rounds",
-        text: "Сколько кругов выполнено, например «сколько кругов успеете за отведённое время». Вводится вручную. Чем больше, тем лучше.",
-    },
-    {
-        metric: "duration",
-        text: "Сколько человек выполнял задание, например держал планку: минуты и секунды, вводится вручную и обязательно. В рейтинге чем дольше, тем лучше — противоположность «Времени».",
-    },
-    {
-        metric: "count",
-        text: "Любое число, смысл которого задаёте вы: очки, вес, расстояние. Вводится вручную. Чем больше, тем лучше.",
-    },
-];
-
-const metricOptions = (Object.keys(metricLabels) as MetricType[]).map(
-    (value) => ({ value, label: metricLabels[value] })
-);
 
 type ComplexFormProps = {
     initialValue: NewComplex;
@@ -91,6 +46,9 @@ type ComplexFormProps = {
  * app/RequireAdmin.tsx и страницы ComplexCreate/ComplexEdit). Схема
  * полей зеркалит app/models_complex.py: Complex/ComplexCreate — если
  * там появится новое поле, здесь тоже нужно завести для него ввод.
+ *
+ * Комплекс — шаблон тренировочной схемы: показатели результата убраны,
+ * раздела «Показатели результата» больше нет.
  */
 export default function ComplexForm({
     initialValue,
@@ -159,24 +117,16 @@ export default function ComplexForm({
         setErrors((current) => current.filter((error) => error.field !== field));
     }
 
-    function toggleListValue<K extends "types" | "resultMetrics">(
-        field: K,
-        value: NewComplex[K][number]
-    ) {
+    function toggleType(value: MovementType | string) {
         setComplex((current) => {
-            // Приведение к string[] — TypeScript не может сопоставить
-            // типы внутри тела дженерика, объединяющего два разных по
-            // элементам массива (типичное ограничение TS для union по
-            // ключам); снаружи функция всё равно остаётся строго
-            // типизированной за счёт сигнатуры выше.
-            const list = current[field] as unknown as string[];
+            const list = current.types as unknown as string[];
             const stringValue = value as unknown as string;
 
             return {
                 ...current,
-                [field]: list.includes(stringValue)
+                types: (list.includes(stringValue)
                     ? list.filter((item) => item !== stringValue)
-                    : [...list, stringValue],
+                    : [...list, stringValue]) as NewComplex["types"],
             };
         });
     }
@@ -235,9 +185,7 @@ export default function ComplexForm({
                                 key={option.value}
                                 label={option.label}
                                 active={complex.types.includes(option.value)}
-                                onClick={() =>
-                                    toggleListValue("types", option.value)
-                                }
+                                onClick={() => toggleType(option.value)}
                             />
                         ))
                     }
@@ -342,77 +290,9 @@ export default function ComplexForm({
                             <ComplexSchemeView
                                 scheme={complex.scheme.filter((block) => block.items.length > 0)}
                                 note={complex.schemeNote}
-                                resultMetrics={complex.resultMetrics}
                                 linkExercises={false}
                             />
                         </div>
-                    )
-                }
-            </FormSection>
-
-            <FormSection title="Показатели результата">
-                <div className="complex-form__hint">
-                    <p>
-                        Отметьте, что считается результатом комплекса: по
-                        каждому отмеченному показателю участник вносит значение
-                        при выполнении.
-                        {
-                            complex.autoScheme &&
-                                " При прохождении с помощником «Время» и «Повторения» подставляются сами, остальные показатели участник вводит на экране завершения."
-                        }
-                    </p>
-
-                    <ul className="complex-form__metric-help">
-                        {
-                            metricHelp.map((help) => (
-                                <li key={help.metric}>
-                                    <strong>{metricLabels[help.metric]}</strong>
-                                    {" — "}
-                                    {help.text}
-                                    {
-                                        complex.autoScheme && help.autoText &&
-                                            ` ${help.autoText}`
-                                    }
-                                </li>
-                            ))
-                        }
-                    </ul>
-
-                    <p>
-                        Как сравниваются участники в таблице результатов: если
-                        отмечено «Время», выше тот, у кого оно меньше. Если
-                        «Времени» нет, но есть «Продолжительность», выше тот,
-                        кто выполнял дольше. Иначе — по первому показателю,
-                        который вы отметили (чем больше, тем выше). Остальные
-                        показатели сохраняются вместе с выполнением, но места
-                        не определяют.
-                    </p>
-                </div>
-
-                <div className="complex-form__tag-row">
-                    {
-                        metricOptions.map((option) => (
-                            <TagBadge
-                                key={option.value}
-                                label={option.label}
-                                active={complex.resultMetrics.includes(
-                                    option.value
-                                )}
-                                onClick={() =>
-                                    toggleListValue(
-                                        "resultMetrics",
-                                        option.value
-                                    )
-                                }
-                            />
-                        ))
-                    }
-                </div>
-                {
-                    getFieldError(errors, "resultMetrics") && (
-                        <small className="complex-form__error">
-                            {getFieldError(errors, "resultMetrics")}
-                        </small>
                     )
                 }
             </FormSection>

@@ -1,10 +1,13 @@
-import type { ComplexType, MetricType } from "./complex";
+import type { ComplexType } from "./complex";
 import type { SchemeBlock } from "./complexScheme";
 import type { ProgramScheme } from "./program";
 
 /**
  * Форма создания/редактирования комплекса (доступно только
  * администратору, см. components/ComplexForm).
+ *
+ * Комплекс — шаблон тренировочной схемы: показатели результата убраны
+ * (бывший «Показатели результата»), поэтому resultMetrics больше нет.
  */
 export type NewComplex = {
     id: string;
@@ -30,7 +33,6 @@ export type NewComplex = {
     /** Пояснение к схеме целиком (необязательно). */
     schemeNote: string;
 
-    resultMetrics: MetricType[];
     instructions: string;
     restrictions: string;
 };
@@ -44,7 +46,6 @@ export const EMPTY_NEW_COMPLEX: NewComplex = {
     scheme: [],
     autoScheme: { id: "complex-scheme", name: "", mode: "auto", blocks: [] },
     schemeNote: "",
-    resultMetrics: [],
     instructions: "",
     restrictions: "",
 };

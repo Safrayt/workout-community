@@ -5,17 +5,23 @@ import Button from "../ui/Button/Button";
 import Input from "../ui/Input/Input";
 
 import DiaryEntryPicker from "../DiaryEntryPicker/DiaryEntryPicker";
-import DurationInput from "../DurationInput/DurationInput";
+import WorkoutEntryExercisesField from "../WorkoutEntryExercisesField/WorkoutEntryExercisesField";
 
 import "../../styles/components/complex-completion-form.css";
 
-import type { Complex, MetricType } from "../../types/complex";
+import type { Complex } from "../../types/complex";
 import type { WorkoutEntry } from "../../types/workoutEntry";
 import type { NewComplexCompletion } from "../../types/newComplexCompletion";
+import type {
+    NewPerformedExercise,
+    PerformedExercise,
+} from "../../types/performedExercise";
 
-import { metricLabels } from "../../constants/complexTypes";
 import { formatDate } from "../../utils/formatDate";
 import { getTodayDateString } from "../../utils/today";
+import { buildPerformedFromScheme } from "../../utils/performedExercises";
+import { updateWorkoutEntryExercises } from "../../api/diary";
+import { useExercises } from "../../context/ExerciseContext";
 
 type ComplexCompletionFormProps = {
 
@@ -27,6 +33,12 @@ type ComplexCompletionFormProps = {
     /** Начальные значения — для редактирования существующего выполнения. */
     initialValue?: Partial<NewComplexCompletion>;
 
+    /**
+     * Выполненные упражнения, уже вписанные в привязанную запись, —
+     * для редактирования существующего выполнения.
+     */
+    initialExercises?: PerformedExercise[];
+
     submitLabel?: string;
 
     onSubmit: (data: NewComplexCompletion) => Promise<void> | void;
@@ -35,33 +47,26 @@ type ComplexCompletionFormProps = {
 
 };
 
+/**
+ * Форма «Отметить выполнение» / «Редактировать выполнение».
+ *
+ * Если у комплекса есть структурированная схема (autoScheme), шаг
+ * результата устроен как раздел «Схема тренировки» в записи дневника:
+ * схема подставляется в редактор упражнений, пользователь вписывает
+ * фактические подходы. На подтверждении подходы сохраняются в
+ * привязанную запись дневника — так выполнения комплексов попадают в
+ * «Мои упражнения». Метрики результата (время, повторения) для
+ * рейтинга вводятся как раньше.
+ */
 export default function ComplexCompletionForm({
     complexDef,
     diaryEntries,
     initialValue,
+    initialExercises,
     submitLabel = "Подтвердить выполнение",
     onSubmit,
     onCancel,
 }: ComplexCompletionFormProps) {
-    const [resultTimeSeconds, setResultTimeSeconds] = useState<number | undefined>(
-        initialValue?.resultTimeSeconds
-    );
-    const [resultDurationSeconds, setResultDurationSeconds] = useState<
-        number | undefined
-    >(initialValue?.resultDurationSeconds);
-    const [reps, setReps] = useState(
-        initialValue?.resultReps !== undefined ? String(initialValue.resultReps) : ""
-    );
-    const [sets, setSets] = useState(
-        initialValue?.resultSets !== undefined ? String(initialValue.resultSets) : ""
-    );
-    const [rounds, setRounds] = useState(
-        initialValue?.resultRounds !== undefined ? String(initialValue.resultRounds) : ""
-    );
-    const [count, setCount] = useState(
-        initialValue?.resultCount !== undefined ? String(initialValue.resultCount) : ""
-    );
-
     const [completedDate, setCompletedDate] = useState(
         initialValue?.completedDate ?? getTodayDateString()
     );
@@ -69,12 +74,34 @@ export default function ComplexCompletionForm({
         initialValue?.diaryEntryId
     );
 
+    // Выполненные упражнения: при создании — из схемы комплекса
+    // (считаем, что всё выполнено по плану, числа правятся ниже);
+    // при редактировании — то, что уже вписано в запись.
+    const { getExerciseById } = useExercises();
+
+    const [exercises, setExercises] = useState<NewPerformedExercise[]>(() => {
+        const base: PerformedExercise[] = initialExercises
+            ? initialExercises
+            : complexDef.autoScheme
+                ? buildPerformedFromScheme(
+                      complexDef.autoScheme,
+                      (exerciseId) => getExerciseById(exerciseId)?.name
+                  )
+                : [];
+
+        // Редактор строк (WorkoutEntryExercisesField) работает с
+        // NewPerformedExercise — той же формой плюс служебный key.
+        return base.map((exercise) => ({
+            key: crypto.randomUUID(),
+            ...exercise,
+        }));
+    });
+
     const [step, setStep] = useState<"result" | "diary" | "confirm">("result");
     const [error, setError] = useState<string | undefined>(undefined);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const usesMetric = (metric: MetricType) =>
-        complexDef.resultMetrics.includes(metric);
+    const hasScheme = complexDef.autoScheme !== undefined;
 
     // Комплекс должен быть привязан к конкретной тренировке — поэтому
     // на выбор доступны только записи дневника той же даты, что и дата
@@ -100,39 +127,12 @@ export default function ComplexCompletionForm({
     function collectData(): NewComplexCompletion {
         return {
             complexId: complexDef.id,
-            resultTimeSeconds: usesMetric("time") ? resultTimeSeconds : undefined,
-            resultDurationSeconds: usesMetric("duration")
-                ? resultDurationSeconds
-                : undefined,
-            resultReps: usesMetric("reps") && reps !== "" ? Number(reps) : undefined,
-            resultSets: usesMetric("sets") && sets !== "" ? Number(sets) : undefined,
-            resultRounds:
-                usesMetric("rounds") && rounds !== "" ? Number(rounds) : undefined,
-            resultCount: usesMetric("count") && count !== "" ? Number(count) : undefined,
             diaryEntryId,
             completedDate,
         };
     }
 
-    function validateResultStep(): string | undefined {
-        if (usesMetric("time") && resultTimeSeconds === undefined) {
-            return "Укажите время выполнения.";
-        }
-        if (usesMetric("duration") && resultDurationSeconds === undefined) {
-            return "Укажите продолжительность выполнения.";
-        }
-
-        return undefined;
-    }
-
     function handleNextFromResult() {
-        const validationError = validateResultStep();
-
-        if (validationError) {
-            setError(validationError);
-            return;
-        }
-
         setError(undefined);
         setStep("diary");
     }
@@ -150,7 +150,22 @@ export default function ComplexCompletionForm({
         setError(undefined);
 
         try {
+            // Сначала выполнение — потом подходы в запись: если запись
+            // не обновится, выполнение всё равно останется валидным.
             await onSubmit(collectData());
+
+            // Вписанные подходы сохраняем в привязанную запись: без
+            // этого статистика «Моих упражнений» их не увидит. Для
+            // комплексов без структурированной схемы список пуст —
+            // ничего не меняем.
+            if (hasScheme && exercises.length > 0) {
+                // Ключи — служебные, в запись они не идут.
+                const performed: PerformedExercise[] = exercises.map(
+                    ({ key, ...exercise }) => exercise
+                );
+
+                await updateWorkoutEntryExercises(diaryEntryId, performed);
+            }
         } catch (submitError: unknown) {
             console.error("Не удалось сохранить выполнение комплекса:", submitError);
             setError("Не удалось сохранить выполнение. Попробуйте ещё раз.");
@@ -168,78 +183,24 @@ export default function ComplexCompletionForm({
                     <>
                         <h3 className="complex-completion-form__title">{complexDef.name}</h3>
 
-                        {/* Только поля, нужные для расчёта результата этого комплекса (п.16) */}
                         {
-                            usesMetric("time") && (
-                                <DurationInput
-                                    idPrefix="completion-time"
-                                    label={metricLabels.time}
-                                    valueSeconds={resultTimeSeconds}
-                                    onChange={setResultTimeSeconds}
-                                />
-                            )
-                        }
+                            // Схема комплекса — как раздел «Схема
+                            // тренировки» в записи дневника: подставили
+                            // план, человек вписывает фактические числа.
+                            hasScheme && (
+                                <>
+                                    <p className="complex-completion-form__hint">
+                                        Схема подставлена ниже: отметьте,
+                                        сколько получилось по каждому
+                                        упражнению. По этим данным считается
+                                        статистика ваших упражнений.
+                                    </p>
 
-                        {
-                            usesMetric("duration") && (
-                                <DurationInput
-                                    idPrefix="completion-duration"
-                                    label={metricLabels.duration}
-                                    valueSeconds={resultDurationSeconds}
-                                    onChange={setResultDurationSeconds}
-                                />
-                            )
-                        }
-
-                        {
-                            usesMetric("reps") && (
-                                <Input
-                                    id="completion-reps"
-                                    label={metricLabels.reps}
-                                    type="number"
-                                    min={0}
-                                    value={reps}
-                                    onChange={(event) => setReps(event.target.value)}
-                                />
-                            )
-                        }
-
-                        {
-                            usesMetric("sets") && (
-                                <Input
-                                    id="completion-sets"
-                                    label={metricLabels.sets}
-                                    type="number"
-                                    min={0}
-                                    value={sets}
-                                    onChange={(event) => setSets(event.target.value)}
-                                />
-                            )
-                        }
-
-                        {
-                            usesMetric("rounds") && (
-                                <Input
-                                    id="completion-rounds"
-                                    label={metricLabels.rounds}
-                                    type="number"
-                                    min={0}
-                                    value={rounds}
-                                    onChange={(event) => setRounds(event.target.value)}
-                                />
-                            )
-                        }
-
-                        {
-                            usesMetric("count") && (
-                                <Input
-                                    id="completion-count"
-                                    label={metricLabels.count}
-                                    type="number"
-                                    min={0}
-                                    value={count}
-                                    onChange={(event) => setCount(event.target.value)}
-                                />
+                                    <WorkoutEntryExercisesField
+                                        value={exercises}
+                                        onChange={setExercises}
+                                    />
+                                </>
                             )
                         }
 

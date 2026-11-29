@@ -14,7 +14,6 @@ import {
     schemeTime,
 } from "../../utils/complexScheme";
 
-import type { MetricType } from "../../types/complex";
 import type { SchemeBlock } from "../../types/complexScheme";
 
 type ComplexSchemeViewProps = {
@@ -22,8 +21,6 @@ type ComplexSchemeViewProps = {
 
     /** Пояснение к схеме целиком — внизу под общим временем. */
     note?: string;
-
-    resultMetrics: MetricType[];
 
     /**
      * true — названия упражнений ссылками на страницы упражнений
@@ -58,21 +55,23 @@ function TimerIcon() {
 /**
  * Схема комплекса: шаги по порядку с временем, итоги и пояснение.
  *
- * Выглядит так: строка итогов ("3 упражнения · 3 минуты · Максимум
- * повторений"), затем шаги — крупный номер (и интервал времени под ним,
- * когда он однозначен), название упражнения и подпись нагрузки, внизу —
- * "Общее время" и пояснение. Круговые схемы и суперсеты показываются
- * блоками с заголовком "11 кругов" / "Суперсет 1 · 3 подхода".
+ * Выглядит так: строка итогов ("3 упражнения · 3 минуты"), затем шаги —
+ * крупный номер (и интервал времени под ним, когда он однозначен),
+ * название упражнения и подпись нагрузки, внизу — "Общее время" и
+ * пояснение. Круговые схемы и суперсеты показываются блоками с
+ * заголовком "11 кругов" / "Суперсет 1 · 3 подхода".
+ *
+ * Показатели результата (resultMetrics) убраны: комплекс — шаблон
+ * схемы, мета-строка считается без них.
  */
 export default function ComplexSchemeView({
     scheme,
     note,
-    resultMetrics,
     linkExercises = true,
 }: ComplexSchemeViewProps) {
     const { getExerciseById, isLoading } = useExercises();
 
-    const meta = buildSchemeMeta(scheme, resultMetrics);
+    const meta = buildSchemeMeta(scheme, []);
     const ranges = itemRanges(scheme);
     const total = schemeTime(scheme);
 

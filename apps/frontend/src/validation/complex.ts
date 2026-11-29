@@ -120,12 +120,5 @@ export function validateComplex(
         errors.push({ field: "scheme", message });
     }
 
-    if (complex.resultMetrics.length === 0) {
-        errors.push({
-            field: "resultMetrics",
-            message: "Выберите хотя бы один показатель результата.",
-        });
-    }
-
     return { valid: errors.length === 0, errors };
 }

@@ -80,6 +80,10 @@ export async function deleteComplex(id: string): Promise<void> {
  * Компактный рейтинг для страницы комплекса: первые пять мест, затем
  * текущий пользователь и последнее место (см. _compact_leaderboard в
  * app/routers/complexes.py).
+ *
+ * УСТАРЕВШЕЕ: рейтинг убран вместе с показателями результата — эти
+ * функции остаются только для нетронутых страниц-остатков; эндпоинты
+ * сервера удалены.
  */
 export async function getComplexLeaderboard(
     id: string
@@ -111,6 +115,49 @@ export async function getComplex(id: string): Promise<Complex> {
 }
 
 // =====================================================================
+// История выполнений — вместо рейтинга
+// =====================================================================
+
+/** Одна строка истории: дата, кто, ссылка на запись (если видна). */
+export type ComplexHistoryRow = {
+    completionId: string;
+    completedDate: string;
+    userId: string;
+    nickname: string;
+    diaryEntryId?: string;
+};
+
+type ApiComplexHistoryRow = {
+    completion_id: number;
+    completed_date: string;
+    user_id: number;
+    nickname: string;
+    diary_entry_id: number | null;
+};
+
+/**
+ * Все выполнения комплекса (всех пользователей), от свежих к старым.
+ * Сервер отдаёт ссылку на запись дневника только когда она видна
+ * текущему пользователю — иначе diaryEntryId пуст.
+ */
+export async function getComplexHistory(
+    complexId: string
+): Promise<ComplexHistoryRow[]> {
+    const apiRows = await apiFetch<ApiComplexHistoryRow[]>(
+        `/complexes/${complexId}/history`
+    );
+
+    return apiRows.map((row) => ({
+        completionId: String(row.completion_id),
+        completedDate: row.completed_date,
+        userId: String(row.user_id),
+        nickname: row.nickname,
+        diaryEntryId:
+            row.diary_entry_id !== null ? String(row.diary_entry_id) : undefined,
+    }));
+}
+
+// =====================================================================
 // Выполнения
 // =====================================================================
 
@@ -139,6 +186,7 @@ export async function listMyCompletions(): Promise<ComplexCompletion[]> {
 export async function getBestCompletion(
     complexId: string
 ): Promise<ComplexCompletion | undefined> {
+    // УСТАРЕВШЕЕ: эндпоинт убран вместе с показателями результата.
     const apiCompletion = await apiFetch<ApiComplexCompletion | null>(
         `/complexes/${complexId}/best`
     );

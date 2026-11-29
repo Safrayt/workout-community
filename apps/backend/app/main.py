@@ -16,6 +16,7 @@ from app.routers import (
     events,
     exercises,
     external,
+    my_exercises,
     notifications,
     playgrounds,
     programs,
@@ -84,6 +85,7 @@ app.include_router(users.router)
 app.include_router(playgrounds.router)
 app.include_router(events.router)
 app.include_router(diary.router)
+app.include_router(my_exercises.router)
 app.include_router(reviews.router)
 app.include_router(achievements.router)
 app.include_router(social.router)

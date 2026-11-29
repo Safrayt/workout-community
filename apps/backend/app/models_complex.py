@@ -1,3 +1,13 @@
+"""Модели каталога комплексов и их выполнений.
+
+Комплекс — шаблон тренировочной схемы (аналог схемы программы):
+структурированная схема (как у программ, с помощником и таймерами) или
+старая табличная схема. Показатели результата (бывшие resultMetrics)
+убраны: комплексы больше не соревновательный формат — выполнение
+фиксируется привязкой к записи дневника, а подходы вписываются прямо
+в неё (см. «Мои упражнения»).
+"""
+
 import enum
 from datetime import date as date_type
 from datetime import datetime, timezone
@@ -16,14 +26,6 @@ from app.utc import UtcDatetime
 
 
 # --- Каталог комплексов --------------------------------------------------
-#
-# Комплекс — это стандартная тренировочная схема (см.
-# UX-документ «Система стандартных комплексов»). Изначально каталог
-# был статичным списком в коде (как ACHIEVEMENTS в
-# models_achievement.py) — пользователи не создают комплексы сами, но
-# администратору нужно уметь пополнять и править каталог без правки
-# кода и передеплоя, поэтому теперь это настоящая таблица (ComplexDB
-# ниже), а не список.
 
 
 class ComplexType(str, enum.Enum):
@@ -101,22 +103,6 @@ def movements_from_exercises(movement_types) -> List[str]:
     упражнений тип — обычная строка) пропускаются.
     """
     return normalize_stored_movements(movement_types)
-
-
-class MetricType(str, enum.Enum):
-    """
-    Показатель, которым измеряется результат выполнения.
-    Определяет, какие поля показывать в форме отметки выполнения
-    (см. п.16 документа — «поля, которые не нужны для расчёта
-    результата, не отображаются»).
-    """
-
-    time = "time"
-    reps = "reps"
-    sets = "sets"
-    rounds = "rounds"
-    duration = "duration"
-    count = "count"
 
 
 # --- Структурированная схема комплекса ----------------------------------
@@ -316,9 +302,7 @@ def validate_scheme(scheme: List[SchemeBlock]) -> None:
 class Complex(SQLModel):
     """
     Один комплекс из каталога — форма, в которой каталог отдаётся по
-    API и в которой с ним работает бизнес-логика этого файла (см.
-    ranking_metric ниже и routers/complexes.py).
-    Хранится в БД в таблице complex в более "плоском" виде (см.
+    API. Хранится в БД в таблице complex в более "плоском" виде (см.
     ComplexDB) — friendlier для JSON-колонок; complex_from_db()
     ниже конвертирует строку БД в этот класс на выходе.
     """
@@ -381,10 +365,6 @@ class Complex(SQLModel):
     # не оставляет в комплексе старое название.
     exercise_ids: List[str] = []
 
-    # Какие показатели нужны для расчёта результата этого конкретного
-    # комплекса — определяет набор полей в форме отметки выполнения.
-    result_metrics: List[MetricType]
-
     instructions: Optional[str] = None
     restrictions: Optional[str] = None
 
@@ -404,11 +384,10 @@ class Complex(SQLModel):
 class ComplexDB(SQLModel, table=True):
     """
     Таблица каталога комплексов. Списки/enum'ы (types, movements,
-    result_metrics, scheme_steps) хранятся как
-    JSON-колонки: ни SQLAlchemy, ни Postgres не умеют нативно
-    колонку вида "список enum-значений", а заводить отдельные
-    таблицы-справочники ради 4 коротких списков, которые никогда не
-    запрашиваются отдельно от своего комплекса, было бы избыточным
+    scheme_steps) хранятся как JSON-колонки: ни SQLAlchemy, ни Postgres
+    не умеют нативно колонку вида "список enum-значений", а заводить
+    отдельные таблицы-справочники ради коротких списков, которые никогда
+    не запрашиваются отдельно от своего комплекса, было бы избыточным
     усложнением. id — не автоинкремент, а человекочитаемый слаг
     (например, "hannibal-scheme-steel"), как и раньше в статичном
     каталоге — на нём завязаны URL и ссылки из ComplexCompletion/
@@ -463,6 +442,11 @@ class ComplexDB(SQLModel, table=True):
     #    создании новой записи, менять его не нужно.
     difficulty: str
 
+    # УСТАРЕВШАЯ КОЛОНКА, НЕ ИСПОЛЬЗУЕТСЯ. Раньше здесь хранились
+    # показатели результата комплекса (resultMetrics) — они убраны
+    # вместе с рейтингом: комплекс это шаблон схемы, а не
+    # соревновательный формат. Колонка оставлена физически в БД (та же
+    # причина, что у difficulty), ни один класс ниже её не знает.
     result_metrics: List[str] = Field(default_factory=list, sa_column=Column(JSON))
 
     instructions: Optional[str] = None
@@ -481,8 +465,8 @@ class ComplexCreate(SQLModel):
     Тело запроса на добавление комплекса — id администратор задаёт
     сам (человекочитаемый слаг для URL, как и у существующих записей),
     остальные поля типизированы через настоящие enum'ы, чтобы
-    некорректное значение (опечатка в типе или сложности) отклонялось
-    на валидации, а не долетало до базы.
+    некорректное значение (опечатка в типе) отклонялось на валидации,
+    а не долетало до базы.
     """
 
     id: str
@@ -506,7 +490,6 @@ class ComplexCreate(SQLModel):
     # к базе (старый способ) — хотя бы одно из двух должно быть.
     exercise: str = ""
     exercise_ids: List[str] = []
-    result_metrics: List[MetricType]
     instructions: Optional[str] = None
     restrictions: Optional[str] = None
 
@@ -531,7 +514,6 @@ class ComplexUpdate(SQLModel):
     scheme_note: Optional[str] = None
     exercise: Optional[str] = None
     exercise_ids: Optional[List[str]] = None
-    result_metrics: Optional[List[MetricType]] = None
     instructions: Optional[str] = None
     restrictions: Optional[str] = None
 
@@ -539,6 +521,9 @@ class ComplexUpdate(SQLModel):
 # Значение-заглушка для устаревшей NOT NULL колонки ComplexDB.difficulty
 # (см. комментарий там) — подставляется при создании любой новой
 # записи, никогда не читается обратно и не участвует ни в какой логике.
+_LEGACY_DIFFICULTY_VALUE = "removed"
+
+
 def compose_exercise_text(names: List[str]) -> str:
     """
     Текст "Упражнение(я)" для карточки и страницы комплекса из названий
@@ -549,9 +534,6 @@ def compose_exercise_text(names: List[str]) -> str:
         return names[0]
 
     return "  •  ".join(f"{number}. {name}" for number, name in enumerate(names, 1))
-
-
-_LEGACY_DIFFICULTY_VALUE = "removed"
 
 
 def complex_from_db(row: ComplexDB) -> Complex:
@@ -590,38 +572,9 @@ def apply_complex_update(row: ComplexDB, data: ComplexUpdate) -> None:
     row.updated_at = datetime.now(timezone.utc)
 
 
-# Показатели, значения которых — секунды (на клиенте показываются как
-# «04:52»). На то, кто лучше, это не влияет — см. ranking_metric.
-TIME_LIKE_METRICS = {MetricType.time, MetricType.duration}
-
-
-def is_time_based(complex_def: Complex) -> bool:
-    return any(m in TIME_LIKE_METRICS for m in complex_def.result_metrics)
-
-
-def ranking_metric(complex_def: Complex) -> tuple[Optional[MetricType], bool]:
-    """
-    Показатель, по которому определяют лучший результат и сравнивают
-    пользователей, и направление: True — чем больше, тем лучше (п.21
-    документа).
-
-    «Время» главнее всего и единственное «чем меньше, тем лучше». Следом
-    «Продолжительность» — наоборот, чем дольше, тем лучше (удержание,
-    «как можно дольше»). Нет ни того, ни другого — первый показатель
-    результата, больше лучше. Показателей нет — None.
-    """
-    metrics = complex_def.result_metrics
-
-    if MetricType.time in metrics:
-        return MetricType.time, False
-
-    if MetricType.duration in metrics:
-        return MetricType.duration, True
-
-    if metrics:
-        return metrics[0], True
-
-    return None, True
+# Показатели результата (resultMetrics) и рейтинг комплексов убраны:
+# см. заголовок файла. Стартовый набор каталога ниже сохранён —
+# миграция database.py связывает его с упражнениями базы.
 
 
 # Стартовые данные каталога — единственная задача этого списка теперь
@@ -675,7 +628,6 @@ SEED_COMPLEXES: List[Complex] = [
         # хватом (прямой хват), "нижний хват" — подтягивания обратным
         # хватом. Порядок — как в схеме.
         exercise_ids=["pullups-wide", "pushups", "pullups-reverse", "dips"],
-        result_metrics=[MetricType.time],
         instructions=(
             "Порядок в круге не меняется: верхний хват → отжимания → "
             "нижний хват → брусья, затем сразу следующий круг без "
@@ -712,19 +664,14 @@ def seed_complexes_if_empty(session: Session) -> None:
 
 
 # --- Выполнение комплекса --------------------------------------------------
+#
+# Выполнение — факт «это я сделал» + ссылка на запись дневника, которая
+# его подтверждает. Показатели результата убраны (см. заголовок файла):
+# подходы вписываются прямо в запись (раздел «Схема тренировки»).
 
 
 class ComplexCompletionBase(SQLModel):
     complex_id: str
-
-    # Только нужные для конкретного комплекса поля результата
-    # заполняются — остальные остаются None (п.16 документа).
-    result_time_seconds: Optional[int] = None
-    result_reps: Optional[int] = None
-    result_sets: Optional[int] = None
-    result_rounds: Optional[int] = None
-    result_duration_seconds: Optional[int] = None
-    result_count: Optional[int] = None
 
     # Результат внесён автоматически из помощника (прохождение комплекса
     # с таймерами), а не введён вручную. Помечается при создании;
@@ -775,12 +722,6 @@ class ComplexCompletionCreate(ComplexCompletionBase):
 class ComplexCompletionUpdate(SQLModel):
     """Все поля необязательны — обновляем только то, что передано."""
 
-    result_time_seconds: Optional[int] = None
-    result_reps: Optional[int] = None
-    result_sets: Optional[int] = None
-    result_rounds: Optional[int] = None
-    result_duration_seconds: Optional[int] = None
-    result_count: Optional[int] = None
     diary_entry_id: Optional[int] = None
     completed_date: Optional[date_type] = None
 
@@ -799,33 +740,19 @@ class ComplexCompletionRead(ComplexCompletionBase):
     updated_at: UtcDatetime
 
 
-# --- Рейтинг комплекса ------------------------------------------------------
-#
-# «Очки» пользователя в комплексе — значение основного показателя его
-# ЛУЧШЕГО выполнения (например, сумма повторений или продолжительность —
-# чем больше, тем лучше; время — чем меньше, тем лучше, см.
-# ranking_metric). Видны всем (в том числе
-# гостям) только ник и это значение — сама история выполнений остаётся
-# личной (см. list_completions в routers/complexes.py).
+class ComplexCompletionHistoryRow(SQLModel):
+    """
+    Одна строка публичной истории выполнений комплекса: дата, кто и
+    ссылка на запись дневника. Ссылка отдаётся только когда запись
+    видна текущему посетителю (см. get_complex_history в роутере):
+    иначе выполнение видно, но чужой дневник не раскрывается.
+    """
 
-
-class ComplexLeaderboardRow(SQLModel):
-    rank: int
+    completion_id: int
+    completed_date: date_type
     user_id: int
     nickname: str
-
-    # Секунды для временных комплексов, иначе количество (повторений,
-    # кругов и т.д.).
-    value: int
-
-    # Строка текущего пользователя (у гостя всегда False).
-    is_me: bool = False
-
-
-class ComplexLeaderboard(SQLModel):
-    # Сколько всего участников в рейтинге (а не строк в ответе).
-    total: int
-    rows: List[ComplexLeaderboardRow]
+    diary_entry_id: Optional[int] = None
 
 
 # --- Комментарии к комплексу ------------------------------------------------

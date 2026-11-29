@@ -1,24 +1,15 @@
-import { useMemo, useState } from "react";
-
-import Button from "../ui/Button/Button";
 import WeightField from "../WeightField/WeightField";
 
 import "../../styles/components/workout-entry-exercises-field.css";
 
-import { useExercises } from "../../context/ExerciseContext";
 import type {
     NewPerformedExercise,
     PerformedExerciseUnit,
 } from "../../types/performedExercise";
 import {
-    MAX_PERFORMED_EXERCISES,
     MAX_SET_VALUE,
     MAX_SETS_PER_EXERCISE,
-    nextExerciseKey,
 } from "../../utils/performedExercises";
-
-/** Сколько найденных упражнений показывать в выпадающем списке. */
-const SEARCH_RESULTS_LIMIT = 8;
 
 type WorkoutEntryExercisesFieldProps = {
     value: NewPerformedExercise[];
@@ -30,38 +21,16 @@ type WorkoutEntryExercisesFieldProps = {
 
 /**
  * Необязательный разбор тренировки по упражнениям: у каждого упражнения
- * результат каждого подхода (5, 4, 2). Упражнения можно взять из схемы
- * (форма подставляет их сама), найти в базе упражнений или добавить
- * своим названием. Текст записи это не заменяет и не требует.
+ * результат каждого подхода (5, 4, 2). Строки приходят из схемы (форма
+ * подставляет их сама из выбранной схемы программы или из конструктора
+ * схемы) — свободный поиск и добавление своих упражнений убраны: схема
+ * тренировки собирается только конструктором. Текст записи это не
+ * заменяет и не требует.
  */
 export default function WorkoutEntryExercisesField({
     value,
     onChange,
 }: WorkoutEntryExercisesFieldProps) {
-    const { exercises: knownExercises } = useExercises();
-
-    const [query, setQuery] = useState("");
-
-    const trimmedQuery = query.trim().toLowerCase();
-
-    const matches = useMemo(() => {
-        if (!trimmedQuery) {
-            return [];
-        }
-
-        return knownExercises
-            .filter(
-                (exercise) =>
-                    exercise.name.toLowerCase().includes(trimmedQuery) ||
-                    (exercise.otherNames ?? []).some((name) =>
-                        name.toLowerCase().includes(trimmedQuery)
-                    )
-            )
-            .slice(0, SEARCH_RESULTS_LIMIT);
-    }, [knownExercises, trimmedQuery]);
-
-    const isFull = value.length >= MAX_PERFORMED_EXERCISES;
-
     function updateRow(
         key: string,
         patch: Partial<NewPerformedExercise>
@@ -71,15 +40,6 @@ export default function WorkoutEntryExercisesField({
                 row.key === key ? { ...row, ...patch } : row
             )
         );
-    }
-
-    function addRow(row: Omit<NewPerformedExercise, "key">) {
-        if (isFull) {
-            return;
-        }
-
-        onChange([...value, { ...row, key: nextExerciseKey() }]);
-        setQuery("");
     }
 
     function setSetValue(row: NewPerformedExercise, index: number, raw: string) {
@@ -228,61 +188,12 @@ export default function WorkoutEntryExercisesField({
                 </ul>
             )}
 
-            <div className="exercises-field__add">
-                <input
-                    type="text"
-                    className="exercises-field__search"
-                    placeholder={
-                        isFull
-                            ? "Достигнут предел упражнений"
-                            : "Добавить упражнение: начните вводить название"
-                    }
-                    aria-label="Добавить упражнение"
-                    disabled={isFull}
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                />
-
-                {trimmedQuery && (
-                    <ul className="exercises-field__results">
-                        {matches.map((exercise) => (
-                            <li key={exercise.id}>
-                                <button
-                                    type="button"
-                                    className="exercises-field__result"
-                                    onClick={() =>
-                                        addRow({
-                                            exerciseId: exercise.id,
-                                            name: exercise.name,
-                                            unit: "reps",
-                                            sets: [0],
-                                        })
-                                    }
-                                >
-                                    {exercise.name}
-                                </button>
-                            </li>
-                        ))}
-
-                        <li>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                className="exercises-field__custom"
-                                onClick={() =>
-                                    addRow({
-                                        name: query.trim(),
-                                        unit: "reps",
-                                        sets: [0],
-                                    })
-                                }
-                            >
-                                Добавить своё: «{query.trim()}»
-                            </Button>
-                        </li>
-                    </ul>
-                )}
-            </div>
+            {value.length === 0 && (
+                <p className="exercises-field__empty-hint">
+                    Упражнения появятся здесь после выбора схемы в программе
+                    или составления схемы ниже.
+                </p>
+            )}
         </div>
     );
 }

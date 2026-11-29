@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import ExerciseSearchInput from "../ExerciseSearchInput/ExerciseSearchInput";
 import WeightField from "../WeightField/WeightField";
@@ -20,7 +20,6 @@ import {
     MAX_ROUNDS,
     MAX_TARGET_REPS,
     MAX_TARGET_SECONDS,
-    describeAutoBlock,
     getBlockSets,
     hasEmomSet,
     hasPerSetRounds,
@@ -30,7 +29,6 @@ import {
 } from "../../utils/programAuto";
 import { formatWeight } from "../../utils/performedExercises";
 import {
-    SCHEME_PRESETS,
     clampRounds,
     createEmptyBlock,
     createPendingItem,
@@ -534,6 +532,7 @@ function ItemRow({
     const { getExerciseById } = useExercises();
 
     const item = block.items[index];
+    const target = item.target;
     const key = `${keyPrefix}:item:${index}`;
     const open = openKey === key;
 
@@ -589,6 +588,47 @@ function ItemRow({
             ? (getExerciseById(item.exerciseId)?.name ?? "Упражнение")
             : item.text;
 
+    // Номер подхода: считаем предыдущие строки того же упражнения
+    // (не суперсетов) в этом комплексе.
+    const sameExercise = (candidate: ProgramBlockItem) =>
+        candidate.kind === "exercise" && item.kind === "exercise"
+            ? candidate.exerciseId === item.exerciseId
+            : candidate.kind === "text" && item.kind === "text"
+              ? candidate.text === item.text
+              : false;
+
+    const approachNumber =
+        1 +
+        block.items
+            .slice(0, index)
+            .filter((candidate) => sameExercise(candidate) && !candidate.groupWithPrevious)
+            .length;
+
+    // Простые виды нагрузки редактируем прямо в строке: повторения
+    // или секунды + вес. Остальные (максимум, AMRAP, EMOM) — через плашку.
+    const simpleKind = target?.kind === "reps" || target?.kind === "seconds";
+
+    /** Добавить подход: следующая строка того же упражнения с пустыми
+     *  значениями — человек вписывает, сколько получилось. */
+    function addApproach() {
+        const copy: ProgramBlockItem = {
+            ...item,
+            target: simpleKind
+                ? { ...target, kind: target?.kind ?? "reps", value: undefined }
+                : item.target,
+            weightKg: undefined,
+            load: undefined,
+            groupWithPrevious: undefined,
+        };
+
+        const items = [...block.items];
+        items.splice(index + 1, 0, copy);
+
+        onChangeBlock(
+            normalizeBlock(ensureSetRounds({ ...block, items }))
+        );
+    }
+
     return (
         <li className="scheme-composer__item">
             <div className="scheme-composer__row">
@@ -629,6 +669,104 @@ function ItemRow({
                                     суперсет с предыдущим
                                 </p>
                             )}
+
+                            {
+                                simpleKind && (
+                                    <div className="scheme-composer__approach">
+                                        <span className="scheme-composer__approach-number">
+                                            Подход {approachNumber}
+                                        </span>
+
+                                        <label className="scheme-composer__approach-field">
+                                            <span className="scheme-composer__approach-label">
+                                                {target?.kind === "seconds"
+                                                    ? "Секунд"
+                                                    : "Повторений"}
+                                            </span>
+
+                                            <input
+                                                type="number"
+                                                inputMode="numeric"
+                                                min={1}
+                                                max={
+                                                    target?.kind === "seconds"
+                                                        ? MAX_TARGET_SECONDS
+                                                        : MAX_TARGET_REPS
+                                                }
+                                                className="scheme-composer__input"
+                                                value={target?.value ?? ""}
+                                                onChange={(event) =>
+                                                    setItem({
+                                                        ...item,
+                                                        target: {
+                                                            ...target,
+                                                            kind: target?.kind ?? "reps",
+                                                            value: parseNumber(
+                                                                event.target.value,
+                                                                1,
+                                                                target?.kind === "seconds"
+                                                                    ? MAX_TARGET_SECONDS
+                                                                    : MAX_TARGET_REPS
+                                                            ),
+                                                        },
+                                                    })
+                                                }
+                                            />
+                                        </label>
+
+                                        {
+                                            target?.kind === "seconds"
+                                            && target.withReps && (
+                                                <label className="scheme-composer__approach-field">
+                                                    <span className="scheme-composer__approach-label">
+                                                        Повторений примерно
+                                                    </span>
+
+                                                    <input
+                                                        type="number"
+                                                        inputMode="numeric"
+                                                        min={1}
+                                                        max={MAX_TARGET_REPS}
+                                                        className="scheme-composer__input"
+                                                        value={target.reps ?? ""}
+                                                        onChange={(event) =>
+                                                            setItem({
+                                                                ...item,
+                                                                target: {
+                                                                    ...target,
+                                                                    kind: "seconds",
+                                                                    reps: parseNumber(
+                                                                        event.target.value,
+                                                                        1,
+                                                                        MAX_TARGET_REPS
+                                                                    ),
+                                                                },
+                                                            })
+                                                        }
+                                                    />
+                                                </label>
+                                            )
+                                        }
+
+                                        <div className="scheme-composer__approach-weight">
+                                            <WeightField
+                                                value={item.weightKg}
+                                                onChange={(weightKg) =>
+                                                    setItem({ ...item, weightKg })
+                                                }
+                                            />
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            className="scheme-composer__link-button"
+                                            onClick={addApproach}
+                                        >
+                                            + Добавить подход
+                                        </button>
+                                    </div>
+                                )
+                            }
                         </>
                     )}
 
@@ -697,34 +835,6 @@ function BlockSettings({
 
     return (
         <div className="scheme-composer__panel">
-            <label className="scheme-composer__field">
-                <span className="scheme-composer__field-label">
-                    Название комплекса (необязательно)
-                </span>
-
-                <input
-                    type="text"
-                    className="scheme-composer__input"
-                    placeholder="Например: Разминка, Финишер, Турник"
-                    maxLength={100}
-                    value={block.title}
-                    onChange={(event) => patch({ title: event.target.value })}
-                />
-            </label>
-
-            <label className="scheme-composer__field">
-                <span className="scheme-composer__field-label">
-                    Примечание к комплексу (необязательно)
-                </span>
-
-                <textarea
-                    className="scheme-composer__input scheme-composer__textarea"
-                    rows={2}
-                    value={block.note ?? ""}
-                    onChange={(event) => patch({ note: event.target.value })}
-                />
-            </label>
-
             <div className="scheme-composer__fields">
                 {perSet ? (
                     <p className="scheme-composer__hint">
@@ -734,7 +844,7 @@ function BlockSettings({
                     </p>
                 ) : (
                     <NumberField
-                        label={circles ? "Число кругов" : "Число подходов"}
+                        label="Сколько раз выполнить комплекс"
                         min={1}
                         max={MAX_ROUNDS}
                         value={block.rounds}
@@ -845,11 +955,14 @@ function BlockCard({
     onRemove: () => void;
 }) {
     const keyPrefix = `block:${block.id}`;
-    const settingsKey = `${keyPrefix}:settings`;
-    const settingsOpen = openKey === settingsKey;
+
+    // Название — редактируемое поле прямо в шапке: подчёркивание и
+    // карандаш показывают, что его можно менять; при фокусе линия
+    // становится акцентной.
+    const titleInputRef = useRef<HTMLInputElement>(null);
+    const [titleFocused, setTitleFocused] = useState(false);
 
     const title = block.title.trim() || `Комплекс ${index + 1}`;
-    const summary = describeAutoBlock(block);
 
     function addItem(grouped: boolean) {
         const last = block.items[block.items.length - 1];
@@ -873,22 +986,42 @@ function BlockCard({
     return (
         <section className="scheme-composer__block" aria-label={title}>
             <div className="scheme-composer__block-header">
-                <h3 className="scheme-composer__block-title">{title}</h3>
-
-                {summary.map((line) => (
-                    <span key={line} className="scheme-composer__chip">
-                        {line}
-                    </span>
-                ))}
+                <input
+                    ref={titleInputRef}
+                    type="text"
+                    className="scheme-composer__block-title scheme-composer__block-title-input"
+                    style={{
+                        flex: "1 1 auto",
+                        minWidth: 0,
+                        border: "none",
+                        borderBottom: titleFocused
+                            ? "2px solid var(--color-accent, #3182ce)"
+                            : "1px dashed rgba(0, 0, 0, 0.3)",
+                        background: "transparent",
+                        padding: "0 0 2px",
+                        borderRadius: 0,
+                    }}
+                    placeholder={`Комплекс ${index + 1}`}
+                    aria-label="Название комплекса"
+                    maxLength={100}
+                    value={block.title}
+                    onFocus={() => setTitleFocused(true)}
+                    onBlur={() => setTitleFocused(false)}
+                    onChange={(event) =>
+                        onChange(
+                            normalizeBlock({ ...block, title: event.target.value })
+                        )
+                    }
+                />
 
                 <button
                     type="button"
-                    className="scheme-composer__settings-button"
-                    aria-expanded={settingsOpen}
-                    onClick={() => onToggle(settingsKey)}
+                    className="scheme-composer__icon-button"
+                    aria-label="Переименовать комплекс"
+                    title="Переименовать комплекс"
+                    onClick={() => titleInputRef.current?.focus()}
                 >
-                    <span aria-hidden="true">⚙</span> Настроить комплекс{" "}
-                    {settingsOpen ? "▴" : "▾"}
+                    ✎
                 </button>
 
                 <MoveButtons
@@ -900,10 +1033,6 @@ function BlockCard({
                     onRemove={onRemove}
                 />
             </div>
-
-            {settingsOpen && (
-                <BlockSettings block={block} onChange={onChange} />
-            )}
 
             <ol className="scheme-composer__items">
                 {block.items.map((_, itemIndex) => (
@@ -938,59 +1067,11 @@ function BlockCard({
                     </button>
                 )}
             </div>
+
+            {/* Настройки — ниже упражнений: сначала выбираем, что
+                делать, потом уточняем, сколько раз и с каким отдыхом. */}
+            <BlockSettings block={block} onChange={onChange} />
         </section>
-    );
-}
-
-// --- Конструктор ---------------------------------------------------------------
-
-function PresetPicker({
-    onPick,
-    title,
-}: {
-    onPick: (blockFactory: () => ProgramBlock) => void;
-    title: string;
-}) {
-    return (
-        <div className="scheme-composer__presets">
-            <p className="scheme-composer__presets-title">{title}</p>
-
-            <ul className="scheme-composer__preset-list">
-                {SCHEME_PRESETS.map((preset) => (
-                    <li key={preset.id}>
-                        <button
-                            type="button"
-                            className="scheme-composer__preset"
-                            onClick={() => onPick(preset.create)}
-                        >
-                            <span className="scheme-composer__preset-title">
-                                {preset.title}
-                            </span>
-
-                            <span className="scheme-composer__preset-text">
-                                {preset.description}
-                            </span>
-                        </button>
-                    </li>
-                ))}
-
-                <li>
-                    <button
-                        type="button"
-                        className="scheme-composer__preset"
-                        onClick={() => onPick(createEmptyBlock)}
-                    >
-                        <span className="scheme-composer__preset-title">
-                            С нуля
-                        </span>
-
-                        <span className="scheme-composer__preset-text">
-                            Пустой комплекс, всё настрою сам.
-                        </span>
-                    </button>
-                </li>
-            </ul>
-        </div>
     );
 }
 
@@ -999,8 +1080,13 @@ function PresetPicker({
  * (ComplexSchemeView): комплексы, пронумерованные упражнения, плашки с
  * нагрузкой и подписью «как выполнять». Каждая плашка открывает свои
  * настройки; редкое (порядок, отдых, EMOM, суперсеты) спрятано в
- * «Настроить». Начинается с заготовок — «Подходы», «Круговая» и т. п.
- * Работает с моделью автоматических схем программ (ProgramBlock).
+ * «Настроить».
+ *
+ * Начальный выбор заготовок убран: конструктор сразу открывается с
+ * пустым комплексом («с нуля»), схема собирается вручную. Заготовки
+ * остаются только в «Добавить комплекс» для быстрого набора
+ * следующего блока. Работает с моделью автоматических схем программ
+ * (ProgramBlock).
  */
 export default function SchemeComposer({
     value,
@@ -1008,6 +1094,17 @@ export default function SchemeComposer({
     showProblems = true,
 }: SchemeComposerProps) {
     const [openKey, setOpenKey] = useState<string | null>(null);
+
+    // Пустой конструктор сразу получает пустой комплекс — без экрана
+    // выбора заготовок.
+    const seededRef = useRef(false);
+
+    useEffect(() => {
+        if (!seededRef.current && value.length === 0) {
+            seededRef.current = true;
+            onChange([normalizeBlock(createEmptyBlock())]);
+        }
+    }, [value, onChange]);
 
     const problems = getComposerProblems(value);
 
@@ -1024,45 +1121,51 @@ export default function SchemeComposer({
         setOpenKey(null);
     }
 
+    if (value.length === 0) {
+        // Первый рендер до срабатывания сидинга пустого комплекса.
+        return <div className="scheme-composer" />;
+    }
+
     return (
         <div className="scheme-composer">
-            {value.length === 0 ? (
-                <PresetPicker
-                    title="Как вы тренировались? Выберите заготовку — числа можно поменять."
-                    onPick={addBlock}
+            {value.map((block, index) => (
+                <BlockCard
+                    key={block.id}
+                    block={block}
+                    index={index}
+                    total={value.length}
+                    openKey={openKey}
+                    onToggle={toggle}
+                    onChange={(next) => updateBlock(index, next)}
+                    onMove={(direction) => {
+                        onChange(moveInList(value, index, direction));
+                        setOpenKey(null);
+                    }}
+                    onRemove={() => {
+                        onChange(value.filter((_, i) => i !== index));
+                        setOpenKey(null);
+                    }}
                 />
-            ) : (
-                <>
-                    {value.map((block, index) => (
-                        <BlockCard
-                            key={block.id}
-                            block={block}
-                            index={index}
-                            total={value.length}
-                            openKey={openKey}
-                            onToggle={toggle}
-                            onChange={(next) => updateBlock(index, next)}
-                            onMove={(direction) => {
-                                onChange(moveInList(value, index, direction));
-                                setOpenKey(null);
-                            }}
-                            onRemove={() => {
-                                onChange(value.filter((_, i) => i !== index));
-                                setOpenKey(null);
-                            }}
-                        />
+            ))}
+
+            <button
+                type="button"
+                className="scheme-composer__link-button"
+                onClick={() => addBlock(createEmptyBlock)}
+            >
+                + Добавить комплекс
+            </button>
+
+            <p className="scheme-composer__hint">
+                Добавить ещё один комплекс
+            </p>
+
+            {showProblems && problems.length > 0 && (
+                <ul className="scheme-composer__problems">
+                    {problems.map((problem) => (
+                        <li key={problem}>{problem}</li>
                     ))}
-
-                    <PresetPicker title="Добавить комплекс" onPick={addBlock} />
-
-                    {showProblems && problems.length > 0 && (
-                        <ul className="scheme-composer__problems">
-                            {problems.map((problem) => (
-                                <li key={problem}>{problem}</li>
-                            ))}
-                        </ul>
-                    )}
-                </>
+                </ul>
             )}
         </div>
     );

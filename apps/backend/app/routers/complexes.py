@@ -14,11 +14,11 @@ from app.database import get_session
 from app.models import User
 from app.models_notification import Notification
 from app.notifications import notify_mentions
+from app.models_diary import WorkoutEntry
 from app.models_complex import (
     Complex,
     ComplexComment,
-    ComplexLeaderboard,
-    ComplexLeaderboardRow,
+    ComplexCompletionHistoryRow,
     ComplexCommentCreate,
     ComplexCommentRead,
     ComplexCompletion,
@@ -28,7 +28,6 @@ from app.models_complex import (
     ComplexCreate,
     ComplexDB,
     ComplexUpdate,
-    MetricType,
     MovementType,
     apply_complex_update,
     auto_scheme_exercise_ids,
@@ -37,7 +36,6 @@ from app.models_complex import (
     complex_db_from_create,
     complex_from_db,
     compose_exercise_text,
-    ranking_metric,
     movements_from_exercises,
     scheme_exercise_ids,
     scheme_row_exercise_ids,
@@ -404,41 +402,6 @@ def update_complex(
 
 
 # =====================================================================
-# Лучший результат
-# =====================================================================
-
-_METRIC_FIELDS = {
-    MetricType.time: "result_time_seconds",
-    MetricType.reps: "result_reps",
-    MetricType.sets: "result_sets",
-    MetricType.rounds: "result_rounds",
-    MetricType.duration: "result_duration_seconds",
-    MetricType.count: "result_count",
-}
-
-
-def _metric_value(data, metric: MetricType) -> Optional[float]:
-    return getattr(data, _METRIC_FIELDS[metric])
-
-
-def _best_completion_key(complex_def: Complex, completion: ComplexCompletion):
-    """
-    Ключ сортировки для определения лучшего результата (п.21
-    документа): у «Времени» лучше меньшее значение, у остальных
-    показателей — большее (см. ranking_metric). Выше ключ — лучше
-    результат; нет значения основного показателя — хуже любого.
-    """
-
-    metric, higher_is_better = ranking_metric(complex_def)
-    value = _metric_value(completion, metric) if metric else None
-
-    if value is None:
-        return float("-inf")
-
-    return value if higher_is_better else -value
-
-
-# =====================================================================
 # Выполнения комплекса
 # =====================================================================
 
@@ -545,146 +508,6 @@ def delete_complex(
     session.commit()
 
 
-# =====================================================================
-# Рейтинг комплекса
-# =====================================================================
-
-# Сколько первых мест показывает компактный рейтинг на странице комплекса.
-LEADERBOARD_TOP = 5
-
-
-def _leaderboard_metric(complex_def: Complex) -> tuple[Optional[MetricType], bool]:
-    """
-    Показатель, по которому сравнивают пользователей, и направление:
-    True — чем больше, тем лучше. Время — меньше лучше, продолжительность
-    и остальные показатели — больше лучше (см. ranking_metric).
-    """
-
-    return ranking_metric(complex_def)
-
-
-def _ranked_leaderboard(
-    complex_def: Complex, session: Session, viewer: Optional[User]
-) -> List[ComplexLeaderboardRow]:
-    """
-    Все участники по убыванию мест: у каждого пользователя берётся его
-    лучшее выполнение. При равных очках выше тот, кто набрал их раньше
-    (по дате выполнения, затем по порядку записи), поэтому места не
-    делятся: 4, 5, 6, а не 4, 4, 6.
-    """
-
-    metric, higher_is_better = _leaderboard_metric(complex_def)
-
-    if metric is None:
-        return []
-
-    records = session.exec(
-        select(ComplexCompletion, User.nickname)
-        .join(User, User.id == ComplexCompletion.user_id)
-        .where(ComplexCompletion.complex_id == complex_def.id)
-    ).all()
-
-    best: dict[int, tuple[tuple, int, str]] = {}
-
-    for completion, nickname in records:
-        value = _metric_value(completion, metric)
-
-        if value is None:
-            continue
-
-        sort_key = (
-            -value if higher_is_better else value,
-            completion.completed_date,
-            completion.id,
-        )
-        current = best.get(completion.user_id)
-
-        if current is None or sort_key < current[0]:
-            best[completion.user_id] = (sort_key, int(value), nickname)
-
-    ordered = sorted(best.items(), key=lambda item: item[1][0])
-
-    return [
-        ComplexLeaderboardRow(
-            rank=position,
-            user_id=user_id,
-            nickname=nickname,
-            value=value,
-            is_me=viewer is not None and user_id == viewer.id,
-        )
-        for position, (user_id, (_key, value, nickname)) in enumerate(
-            ordered, start=1
-        )
-    ]
-
-
-def _compact_leaderboard(
-    ranked: List[ComplexLeaderboardRow],
-) -> List[ComplexLeaderboardRow]:
-    """
-    Рейтинг для страницы комплекса: первые пять мест, затем текущий
-    пользователь (если он не в пятёрке) и последнее место (если оно ещё
-    не показано). То есть 5–7 строк:
-
-    - обычный случай — 5 лучших, вы, последний (7);
-    - вы в пятёрке или вы последний — 6;
-    - участников не больше пяти — все они.
-    """
-
-    top = ranked[:LEADERBOARD_TOP]
-    rows = list(top)
-
-    me = next((row for row in ranked if row.is_me), None)
-
-    if me is not None and me.rank > LEADERBOARD_TOP:
-        rows.append(me)
-
-    last = ranked[-1] if ranked else None
-
-    if last is not None and last.rank > LEADERBOARD_TOP and not last.is_me:
-        rows.append(last)
-
-    return rows
-
-
-@router.get("/{complex_id}/leaderboard", response_model=ComplexLeaderboard)
-def get_leaderboard(
-    complex_id: str,
-    session: Session = Depends(get_session),
-    viewer: Optional[User] = Depends(get_optional_current_user),
-) -> ComplexLeaderboard:
-    """
-    Компактный рейтинг комплекса (см. _compact_leaderboard). Открыт
-    всем, включая гостей: показываются только ник и очки лучшего
-    выполнения, не история.
-    """
-
-    complex_def = _get_complex_or_404(complex_id, session)
-    ranked = _ranked_leaderboard(complex_def, session, viewer)
-
-    return ComplexLeaderboard(
-        total=len(ranked), rows=_compact_leaderboard(ranked)
-    )
-
-
-@router.get("/{complex_id}/leaderboard/all", response_model=ComplexLeaderboard)
-def get_full_leaderboard(
-    complex_id: str,
-    limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
-    session: Session = Depends(get_session),
-    viewer: Optional[User] = Depends(get_optional_current_user),
-) -> ComplexLeaderboard:
-    """Рейтинг по всем пользователям, постранично (страница «Все результаты»)."""
-
-    complex_def = _get_complex_or_404(complex_id, session)
-    ranked = _ranked_leaderboard(complex_def, session, viewer)
-
-    return ComplexLeaderboard(
-        total=len(ranked), rows=ranked[offset : offset + limit]
-    )
-
-
 @router.post("/{complex_id}/completions", response_model=ComplexCompletionRead)
 def create_completion(
     complex_id: str,
@@ -787,34 +610,79 @@ def list_completions(
     return sorted(completions, key=lambda c: c.completed_date, reverse=True)
 
 
-@router.get("/{complex_id}/best", response_model=Optional[ComplexCompletionRead])
-def get_best_completion(
+# =====================================================================
+# История выполнений — публичная лента
+# =====================================================================
+#
+# Раньше здесь был «Рейтинг комплекса» (топ по показателю результата).
+# С уходом показателей результата комплексы перестали быть
+# соревновательным форматом: вместо рейтинга — простая история всех
+# выполнений по дате (свежие выше): кто, когда и ссылка на запись
+# дневника, которая выполнение подтверждает.
+
+
+@router.get(
+    "/{complex_id}/history",
+    response_model=List[ComplexCompletionHistoryRow],
+)
+def get_complex_history(
     complex_id: str,
-    user_id: Optional[int] = None,
-    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
-) -> Optional[ComplexCompletion]:
-    complex_def = _get_complex_or_404(complex_id, session)
+    viewer: User = Depends(get_current_user),
+) -> List[ComplexCompletionHistoryRow]:
+    """
+    Все выполнения комплекса (всех пользователей), от свежих к старым.
 
-    target_user_id = user_id if user_id is not None else current_user.id
-
-    if target_user_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Лучший результат доступен только самому пользователю",
-        )
+    Требует входа — как и личные выполнения: гостю история не нужна.
+    Ссылка на запись дневника отдаётся только если запись существует
+    и видна текущему посетителю: либо это его собственная запись, либо
+    запись не скрыта (is_private) и дневник автора открыт (diary_visible).
+    Иначе строка показывается без ссылки — выполнение не раскрывает
+    чужой закрытый дневник.
+    """
+    _get_complex_or_404(complex_id, session)
 
     completions = session.exec(
-        select(ComplexCompletion).where(
-            ComplexCompletion.complex_id == complex_id,
-            ComplexCompletion.user_id == target_user_id,
+        select(ComplexCompletion)
+        .where(ComplexCompletion.complex_id == complex_id)
+        .order_by(
+            ComplexCompletion.completed_date.desc(),
+            ComplexCompletion.created_at.desc(),
         )
     ).all()
 
-    if not completions:
-        return None
+    rows: List[ComplexCompletionHistoryRow] = []
 
-    return max(completions, key=lambda c: _best_completion_key(complex_def, c))
+    for completion in completions:
+        author = session.get(User, completion.user_id)
+        nickname = author.nickname if author else "Пользователь"
+
+        entry_id: Optional[int] = None
+
+        if completion.diary_entry_id is not None:
+            entry = session.get(WorkoutEntry, completion.diary_entry_id)
+
+            if entry is not None:
+                author_of_entry = session.get(User, entry.user_id)
+                diary_visible = (
+                    author_of_entry.diary_visible if author_of_entry else False
+                )
+                entry_is_own = entry.user_id == viewer.id
+
+                if entry_is_own or (not entry.is_private and diary_visible):
+                    entry_id = entry.id
+
+        rows.append(
+            ComplexCompletionHistoryRow(
+                completion_id=completion.id or 0,
+                completed_date=completion.completed_date,
+                user_id=completion.user_id,
+                nickname=nickname,
+                diary_entry_id=entry_id,
+            )
+        )
+
+    return rows
 
 
 @router.put("/completions/{completion_id}", response_model=ComplexCompletionRead)

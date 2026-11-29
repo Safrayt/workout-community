@@ -106,7 +106,8 @@ export type ApiComplex = {
     scheme?: ApiSchemeBlock[] | null;
     auto_scheme?: ApiProgramScheme | null;
     scheme_note?: string | null;
-    result_metrics: MetricType[];
+    // Показатели результата убраны — сервер больше не шлёт поле.
+    result_metrics?: MetricType[] | null;
     instructions?: string | null;
     restrictions?: string | null;
 };
@@ -128,7 +129,7 @@ export function mapApiComplexToComplex(apiComplex: ApiComplex): Complex {
             ? mapApiSchemeToScheme(apiComplex.auto_scheme, "complex-scheme")
             : undefined,
         schemeNote: apiComplex.scheme_note ?? undefined,
-        resultMetrics: apiComplex.result_metrics,
+        resultMetrics: apiComplex.result_metrics ?? [],
         instructions: apiComplex.instructions ?? undefined,
         restrictions: apiComplex.restrictions ?? undefined,
     };
@@ -170,7 +171,8 @@ export function mapNewComplexToApi(
               }
             : { scheme: complex.scheme.map(mapSchemeBlockToApi) }),
         scheme_note: complex.schemeNote.trim() || null,
-        result_metrics: complex.resultMetrics,
+        // Показатели результата больше не отправляем — у комплексов их
+        // нет (шаблоны схем, а не соревновательный формат).
         instructions: complex.instructions.trim() || null,
         restrictions: complex.restrictions.trim() || null,
     };

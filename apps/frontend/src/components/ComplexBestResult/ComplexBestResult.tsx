@@ -1,58 +1,29 @@
 import Button from "../ui/Button/Button";
 
-import "../../styles/components/complex-best-result.css";
-
-import type { Complex } from "../../types/complex";
-import type { ComplexCompletion } from "../../types/complexCompletion";
-
-import { formatDate } from "../../utils/formatDate";
-import { formatCompletionResult } from "../../utils/complexResult";
-
-type ComplexBestResultProps = {
-
-    complexDef: Complex;
-
-    best?: ComplexCompletion;
-
-    onMarkCompletion: () => void;
-
-    onShowHistory: () => void;
-
-};
-
+/**
+ * Действия с выполнениями комплекса: отметить выполнение и своя
+ * история. Раньше здесь ещё был «лучший результат» по метрикам — с
+ * уходом показателей результата он убран: комплексы это шаблоны схем,
+ * а не соревновательный формат.
+ */
 export default function ComplexBestResult({
-    complexDef,
-    best,
     onMarkCompletion,
     onShowHistory,
-}: ComplexBestResultProps) {
-    if (!best) {
-        return (
-            <div className="complex-best-result complex-best-result--empty">
-                <p className="complex-best-result__hint">
-                    Ты ещё не выполнял этот комплекс
-                </p>
-
-                <Button onClick={onMarkCompletion}>Отметить выполнение</Button>
-            </div>
-        );
-    }
-
+}: {
+    onMarkCompletion: () => void;
+    onShowHistory: () => void;
+}) {
     return (
         <div className="complex-best-result">
-            <p className="complex-best-result__label">Твой лучший результат</p>
-
-            <p className="complex-best-result__value">
-                {formatCompletionResult(complexDef, best)}
-            </p>
-
-            <p className="complex-best-result__date">{formatDate(best.completedDate)}</p>
+            <h2 className="complex-details__section-title">Выполнение</h2>
 
             <div className="complex-best-result__actions">
-                <Button onClick={onMarkCompletion}>Отметить новое выполнение</Button>
+                <Button variant="primary" onClick={onMarkCompletion}>
+                    Отметить выполнение
+                </Button>
 
-                <Button variant="outline" onClick={onShowHistory}>
-                    Посмотреть историю
+                <Button variant="secondary" onClick={onShowHistory}>
+                    История выполнений
                 </Button>
             </div>
         </div>

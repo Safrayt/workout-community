@@ -180,3 +180,83 @@
 .complex-details__not-found {
     color: var(--color-text-secondary);
 }
+
+/* История выполнений (общая лента) и история моих выполнений:
+   строка «дата — пользователь — запись — действия». */
+.complex-details__history,
+.complex-completion-history {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.complex-details__history-row,
+.complex-completion-history__item {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+
+    padding: var(--space-2) 0;
+
+    border-bottom: 1px solid var(--color-border);
+}
+
+.complex-details__history-row:last-child,
+.complex-completion-history__item:last-child {
+    border-bottom: none;
+}
+
+.complex-details__history-date,
+.complex-completion-history__date {
+    flex: 0 0 auto;
+    min-width: 90px;
+
+    font-weight: 600;
+}
+
+.complex-details__history-row .complex-details__exercise-link,
+.complex-completion-history__entry {
+    font-weight: 600;
+}
+
+.complex-details__history-no-entry {
+    color: var(--color-text-secondary);
+}
+
+.complex-details__history-user {
+    font-weight: 600;
+}
+
+.complex-completion-history__row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    flex: 1;
+}
+
+.complex-completion-history__badge {
+    padding: 1px var(--space-2);
+
+    background: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+
+    font-size: var(--font-size-xs, 0.75rem);
+    color: var(--color-text-secondary);
+}
+
+.complex-completion-history__actions {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.complex-completion-history__empty {
+    margin: 0;
+    color: var(--color-text-secondary);
+}

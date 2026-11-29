@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+
 import Section from "../ui/Section/Section";
 import Input from "../ui/Input/Input";
 import RichTextarea from "../ui/RichTextarea/RichTextarea";
@@ -554,7 +556,9 @@ export default function WorkoutEntryForm({
 
             <Section title="Программа тренировок">
                 <p className="workout-entry-form__section-lead">
-                    необязательно
+                    Необязательно. Выберите программу и её тренировочную
+                    схему, которую выполняли на тренировке. Это подгрузит
+                    нужную схему в следующий раздел автоматически
                 </p>
 
                 <Select
@@ -598,13 +602,21 @@ export default function WorkoutEntryForm({
 
             <Section title="Схема тренировки">
                 <p className="workout-entry-form__section-lead">
-                    Необязательно. Составьте схему или впишите упражнения
-                    и подходы: по ним считается ваш прогресс. Текст записи
-                    они не заменяют.
+                    Необязательно. Составьте схему или отметьте схему в
+                    программе и введите значения получившихся повторений.
+                    По этим данным считается статистика{" "}
+                    <Link
+                        to="/profile/exercises"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        ваших упражнений
+                    </Link>
+                    {" "}и прогресс в рамках схемы.
                 </p>
 
                 <CollapsibleSection
-                    title="Составить схему или указать упражнения"
+                    title="Составить схему или указать результаты"
                     defaultOpen={exercisesOpen}
                 >
                     {
