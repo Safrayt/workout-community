@@ -1,3 +1,5 @@
+import type { ProgramScheme } from "./program";
+
 export type TimeOfDay =
     | "morning"
     | "day"
@@ -44,6 +46,9 @@ export type WorkoutEntry = {
     timeOfDay?: TimeOfDay;
 
     tags?: string[];
+
+    /** Схема тренировки — что сделано на самом деле. */
+    scheme?: ProgramScheme;
 
     title: string;
 

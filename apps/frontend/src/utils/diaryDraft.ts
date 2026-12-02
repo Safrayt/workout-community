@@ -5,6 +5,7 @@ import type {
 } from "../types/newWorkoutEntry";
 
 import { MAX_WORKOUT_ENTRY_PHOTOS } from "../constants/workoutEntryPhotos";
+import { hasExercises, parseDiaryScheme } from "./diaryScheme";
 import { getTodayDateString } from "./today";
 
 /**
@@ -78,6 +79,12 @@ export function parseWorkoutPrefill(state: unknown): WorkoutEntryPrefill | null 
         }
     }
 
+    const scheme = parseDiaryScheme((raw as { scheme?: unknown }).scheme);
+
+    if (scheme) {
+        prefill.scheme = scheme;
+    }
+
     return Object.keys(prefill).length > 0 ? prefill : null;
 }
 
@@ -109,6 +116,7 @@ export function isWorkoutDraftEmpty(entry: NewWorkoutEntry) {
         entry.programScheme.trim() === "" &&
         !entry.programSectionId &&
         !entry.programSchemeId &&
+        !hasExercises(entry.scheme) &&
         entry.photos.length === 0 &&
         entry.tags.length === 0
     );
@@ -139,6 +147,11 @@ export function normalizeWorkoutDraft(
     return {
         ...base,
         ...raw,
+        scheme: parseDiaryScheme(raw.scheme),
+        schemeTemplate:
+            typeof raw.schemeTemplate === "string"
+                ? raw.schemeTemplate
+                : undefined,
         date: typeof raw.date === "string" && raw.date !== "" ? raw.date : base.date,
         tags: Array.isArray(raw.tags) ? raw.tags : [],
         photos: Array.isArray(raw.photos)

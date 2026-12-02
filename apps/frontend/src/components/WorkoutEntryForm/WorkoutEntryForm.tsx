@@ -7,6 +7,16 @@ import Button from "../ui/Button/Button";
 import WorkoutEntryPhotoUpload from "../WorkoutEntryPhotoUpload/WorkoutEntryPhotoUpload";
 import TagsField from "../TagsField/TagsField";
 import ProgramPartSelects from "./ProgramPartSelects";
+import WorkoutEntryScheme from "../WorkoutEntryScheme/WorkoutEntryScheme";
+
+import type { ProgramScheme } from "../../types/program";
+import {
+    canUseAsTemplate,
+    hasExercises,
+    isUntouchedTemplate,
+    schemeFromTemplate,
+    schemeSignature,
+} from "../../utils/diaryScheme";
 
 import "../../styles/components/checkbox-grid.css";
 
@@ -181,6 +191,10 @@ export default function WorkoutEntryForm({
 
     const { favorites } = useFavorites();
 
+    // Выбранная в записи схема программы — из неё можно взять схему записи.
+    const [selectedProgramScheme, setSelectedProgramScheme] =
+        useState<ProgramScheme>();
+
     // Площадка, к которой нужно приблизить карту, и номер запроса:
     // номер растёт при каждом нажатии, поэтому повторное нажатие на
     // ту же площадку (после того как карту увели в сторону) снова
@@ -289,6 +303,55 @@ export default function WorkoutEntryForm({
                         error.field !== field
                 )
         );
+    }
+
+    function setScheme(
+        scheme: ProgramScheme | undefined,
+        schemeTemplate: string | undefined
+    ) {
+        setEntry((current) => ({ ...current, scheme, schemeTemplate }));
+        setErrors((current) =>
+            current.filter((error) => error.field !== "scheme")
+        );
+    }
+
+    /**
+     * Человек выбрал другую схему программы (или сбросил выбор). Пустую
+     * и нетронутую схему записи заменяем молча; свою — только с согласия.
+     */
+    function followProgramScheme(selected: ProgramScheme | undefined) {
+        const isUntouched = isUntouchedTemplate(
+            entry.scheme,
+            entry.schemeTemplate
+        );
+
+        if (!selected || !canUseAsTemplate(selected)) {
+            // Подставленное из прежней схемы больше не к месту.
+            if (isUntouched) {
+                setScheme(undefined, undefined);
+            }
+
+            return;
+        }
+
+        const next = schemeFromTemplate(selected);
+        const signature = schemeSignature(next);
+
+        if (
+            entry.scheme &&
+            hasExercises(entry.scheme) &&
+            !isUntouched &&
+            schemeSignature(entry.scheme) !== signature &&
+            !window.confirm(
+                "Заменить вашу схему в записи выбранной схемой программы? " +
+                    "Всё, что вы заполнили в схеме записи, пропадёт.\n\n" +
+                    "«Отмена» — оставить свою схему."
+            )
+        ) {
+            return;
+        }
+
+        setScheme(next, signature);
     }
 
     function handleSubmit() {
@@ -450,6 +513,8 @@ export default function WorkoutEntryForm({
                         updateField("programScheme", "");
                         updateField("programSectionId", "");
                         updateField("programSchemeId", "");
+                        setSelectedProgramScheme(undefined);
+                        followProgramScheme(undefined);
                     }}
                 />
 
@@ -462,15 +527,30 @@ export default function WorkoutEntryForm({
                             schemeId={entry.programSchemeId ?? ""}
                             legacySection={entry.programSection ?? ""}
                             legacyScheme={entry.programScheme ?? ""}
-                            onChange={(patch) =>
+                            onChange={(patch, scheme) => {
                                 setEntry((current) => ({
                                     ...current,
                                     ...patch,
-                                }))
-                            }
+                                }));
+                                followProgramScheme(scheme);
+                            }}
+                            onSelectedScheme={setSelectedProgramScheme}
                         />
                     )
                 }
+            </Section>
+
+            <Section title="Схема">
+                <WorkoutEntryScheme
+                    scheme={entry.scheme}
+                    schemeTemplate={entry.schemeTemplate}
+                    programScheme={
+                        entry.programId && entry.programSchemeId
+                            ? selectedProgramScheme
+                            : undefined
+                    }
+                    onChange={setScheme}
+                />
             </Section>
 
             <Section title="Где тренировался?">
@@ -587,6 +667,14 @@ export default function WorkoutEntryForm({
                 submitError && (
                     <p className="workout-entry-form__submit-error">
                         {submitError}
+                    </p>
+                )
+            }
+
+            {
+                getFieldError(errors, "scheme") && (
+                    <p className="workout-entry-form__submit-error" role="alert">
+                        {getFieldError(errors, "scheme")}
                     </p>
                 )
             }

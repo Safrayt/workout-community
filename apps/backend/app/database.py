@@ -577,6 +577,11 @@ def _run_migrations() -> None:
             _add_column_if_missing(
                 connection, "workoutentry", "temperature_c", "FLOAT"
             )
+            # Схема тренировки в записи (см. app/diary_scheme.py); тип
+            # JSON понимают и SQLite, и Postgres.
+            _add_column_if_missing(
+                connection, "workoutentry", "scheme", "JSON"
+            )
 
 
 def create_db_and_tables() -> None:

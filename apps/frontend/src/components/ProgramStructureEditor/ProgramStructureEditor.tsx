@@ -1,44 +1,33 @@
-import { Fragment, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import Input from "../ui/Input/Input";
-import Textarea from "../ui/Textarea/Textarea";
 import Button from "../ui/Button/Button";
-import ExerciseSearchBox from "../ExerciseSearchBox/ExerciseSearchBox";
+import SchemeBlockExercises from "../SchemeBlockExercises/SchemeBlockExercises";
+import ProgramSchemeContent from "../ProgramSchemeContent/ProgramSchemeContent";
 
+// Кнопки и поля — те же, что в конструкторе упражнений.
+import "../../styles/components/scheme-block-exercises.css";
 import "../../styles/components/program-structure-editor.css";
 
 import { generateLocalId } from "../../api/mappers/program";
-import { useExercises } from "../../context/ExerciseContext";
 import type {
     ProgramBlock,
-    ProgramBlockItem,
-    ProgramBlockOrder,
-    ProgramItemTarget,
     ProgramScheme,
-    ProgramSchemeMode,
     ProgramSection,
     ProgramStructure,
-    ProgramTargetKind,
 } from "../../types/program";
+import { getAutoSchemeProblems } from "../../utils/programAuto";
 import {
-    MAX_REST_SECONDS,
-    MAX_ROUNDS,
-    MAX_TARGET_REPS,
-    MAX_TARGET_SECONDS,
-    getAutoSchemeProblems,
-    getBlockSets,
-    getSetRounds,
-    hasEmomSet,
-    hasPerSetRounds,
-    hasSupersets,
-    isEmomSet,
-    syncEmomTogether,
-} from "../../utils/programAuto";
+    convertFreeScheme,
+    flattenLegacyBlock,
+    isLegacyBlock,
+    upgradeScheme,
+} from "../../utils/schemeEdit";
+import { pluralizeRu } from "../../utils/pluralize";
 
 // =====================================================================
 // Общие мелкие помощники для "добавить / удалить / переставить
 // местами" внутри массива — используются на всех трёх уровнях
-// вложенности (разделы, схемы, блоки) и для списка упражнений.
+// вложенности (разделы, схемы, блоки).
 // Явные кнопки "вверх/вниз" вместо drag-and-drop — в проекте нигде
 // больше нет перетаскивания (см. ComplexForm.tsx),
 // так что это осознанный выбор в пользу единообразия, а не упрощение
@@ -58,707 +47,224 @@ function moveItem<T>(items: T[], index: number, direction: -1 | 1): T[] {
     return next;
 }
 
-function ReorderButtons({
+/** Стрелки и удаление — как в заголовке упражнения в конструкторе. */
+function ItemActions({
     index,
     count,
+    what,
     onMove,
+    onRemove,
 }: {
     index: number;
     count: number;
+
+    /** «схему», «комплекс», «раздел» — для подписей кнопок. */
+    what: string;
     onMove: (direction: -1 | 1) => void;
+    onRemove: () => void;
 }) {
     return (
-        <div className="program-structure-editor__reorder">
+        <>
             <button
                 type="button"
-                className="program-structure-editor__icon-button"
+                className="scheme-block__button"
                 disabled={index === 0}
                 onClick={() => onMove(-1)}
-                aria-label="Переместить выше"
+                aria-label={`Переместить ${what} выше`}
             >
                 ↑
             </button>
 
             <button
                 type="button"
-                className="program-structure-editor__icon-button"
+                className="scheme-block__button"
                 disabled={index === count - 1}
                 onClick={() => onMove(1)}
-                aria-label="Переместить ниже"
+                aria-label={`Переместить ${what} ниже`}
             >
                 ↓
             </button>
-        </div>
+
+            <button
+                type="button"
+                className="scheme-block__button scheme-block__button--danger"
+                onClick={onRemove}
+                aria-label={`Удалить ${what}`}
+                title={`Удалить ${what}`}
+            >
+                ✕
+            </button>
+        </>
     );
 }
 
-/**
- * Сворачивание — чисто состояние экрана, не часть данных структуры
- * (см. types/program.ts): один и тот же раздел/схема может быть
- * свёрнут у одного автора и развёрнут у другого, ничего из этого не
- * сохраняется на сервере.
- */
-function CollapseToggle({
-    isCollapsed,
-    onToggle,
-    label,
-}: {
-    isCollapsed: boolean;
-    onToggle: () => void;
-    label: string;
-}) {
-    return (
-        <button
-            type="button"
-            className="program-structure-editor__collapse-toggle"
-            onClick={onToggle}
-            aria-expanded={!isCollapsed}
-            aria-label={isCollapsed ? `Развернуть ${label}` : `Свернуть ${label}`}
-        >
-            {isCollapsed ? "▸" : "▾"}
-        </button>
-    );
+/** Крестик маленький, а удаляется много — непустое сначала переспрашиваем. */
+function confirmRemoval(isEmpty: boolean, question: string): boolean {
+    return isEmpty || window.confirm(question);
 }
 
-// =====================================================================
-// Поля автоматических схем — числа вместо свободного текста. Только в
-// схемах с режимом «Автоматическая» (см. ProgramSchemeMode).
-// =====================================================================
-
-/** Подписанный выпадающий список в стиле остальных полей формы (общий
- *  ui/Select всегда добавляет пустой пункт, а здесь он не нужен). */
-function LabeledSelect({
+/** Поле конструктора с подписью. */
+function TextField({
     label,
     value,
-    options,
+    placeholder,
+    multiline = false,
+    autoFocus = false,
     onChange,
 }: {
     label: string;
     value: string;
-    options: { value: string; label: string }[];
+    placeholder?: string;
+    multiline?: boolean;
+    autoFocus?: boolean;
     onChange: (value: string) => void;
 }) {
     const id = useId();
+    const props = {
+        id,
+        value,
+        placeholder,
+        autoFocus,
+        onChange: (
+            event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+        ) => onChange(event.target.value),
+    };
 
     return (
-        <div className="select">
-            <label className="select__label" htmlFor={id}>
+        <div className="scheme-block__field">
+            <label className="scheme-block__label" htmlFor={id}>
                 {label}
             </label>
 
-            <select
-                id={id}
-                className="select__field"
-                value={value}
-                onChange={(event) => onChange(event.target.value)}
-            >
-                {
-                    options.map((option) => (
-                        <option key={option.value} value={option.value}>
-                            {option.label}
-                        </option>
-                    ))
-                }
-            </select>
-        </div>
-    );
-}
-
-/** Целое число из поля ввода: пусто — undefined, иначе в границах. */
-function parseWholeNumber(
-    raw: string,
-    min: number,
-    max: number
-): number | undefined {
-    if (raw.trim() === "") {
-        return undefined;
-    }
-
-    const parsed = Math.floor(Number(raw));
-
-    if (Number.isNaN(parsed)) {
-        return undefined;
-    }
-
-    return Math.min(max, Math.max(min, parsed));
-}
-
-/** Отдых в секундах, вводится как «минуты + секунды». */
-function DurationField({
-    label,
-    value,
-    onChange,
-}: {
-    label: string;
-    value: number | undefined;
-    onChange: (seconds: number | undefined) => void;
-}) {
-    const minutes = value === undefined ? "" : String(Math.floor(value / 60));
-    const seconds = value === undefined ? "" : String(value % 60);
-
-    function update(nextMinutes: string, nextSeconds: string) {
-        if (nextMinutes.trim() === "" && nextSeconds.trim() === "") {
-            onChange(undefined);
-            return;
-        }
-
-        const total =
-            (parseWholeNumber(nextMinutes, 0, 60) ?? 0) * 60 +
-            (parseWholeNumber(nextSeconds, 0, 59) ?? 0);
-
-        onChange(Math.min(MAX_REST_SECONDS, total));
-    }
-
-    return (
-        <div className="program-structure-editor__duration">
-            <span className="program-structure-editor__field-label">
-                {label}
-            </span>
-
-            <div className="program-structure-editor__duration-inputs">
-                <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={60}
-                    className="input__field program-structure-editor__number"
-                    aria-label={`${label}: минуты`}
-                    placeholder="0"
-                    value={minutes}
-                    onChange={(event) => update(event.target.value, seconds)}
-                />
-
-                <span>мин</span>
-
-                <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={59}
-                    className="input__field program-structure-editor__number"
-                    aria-label={`${label}: секунды`}
-                    placeholder="0"
-                    value={seconds}
-                    onChange={(event) => update(minutes, event.target.value)}
-                />
-
-                <span>сек</span>
-            </div>
-        </div>
-    );
-}
-
-/**
- * Цель упражнения: повторения, секунды, «максимум», AMRAP или EMOM и
- * число. У «максимума» это примерный результат, с которого начнётся
- * отметка повторений после подхода. У AMRAP — секунды таймера, у EMOM —
- * секунды одного подхода; повторения за это время у обоих считаются
- * всегда, ориентир их числа задаётся рядом. Для секунд можно включить
- * «Считать повторения» — когда за время выполняются повторения
- * (подтягивания за 30 секунд), а не статическое удержание; тогда
- * задаётся ориентир повторений. Человеку во время выполнения он не
- * показывается: после подхода он отмечает и секунды, и повторения, а
- * ориентир подставляется как значение по умолчанию.
- */
-function TargetField({
-    index,
-    target,
-    onChange,
-    secondsFrom,
-}: {
-    index: number;
-    target: ProgramItemTarget | undefined;
-    onChange: (target: ProgramItemTarget) => void;
-
-    /** EMOM «все вместе»: секунды интервала задаются у первого
-     *  упражнения сета — здесь показываются его секунды без правки. */
-    secondsFrom?: { value: number | undefined };
-}) {
-    const kind: ProgramTargetKind = target?.kind ?? "reps";
-    const secondsLocked = secondsFrom !== undefined && kind === "emom";
-    const alwaysCountsReps = kind === "amrap" || kind === "emom";
-    const isTimer = kind === "seconds" || alwaysCountsReps;
-    const max = isTimer ? MAX_TARGET_SECONDS : MAX_TARGET_REPS;
-
-    // У AMRAP и EMOM повторения считаются всегда: чекбокс отмечен и не
-    // меняется.
-    const withReps =
-        alwaysCountsReps || (kind === "seconds" && target?.withReps === true);
-
-    return (
-        <div className="program-structure-editor__target">
-            <select
-                className="select__field program-structure-editor__target-kind"
-                aria-label={`Что задано в упражнении ${index + 1}`}
-                value={kind}
-                onChange={(event) => {
-                    const nextKind = event.target.value as ProgramTargetKind;
-
-                    // Повторения за время бывают только у секунд, AMRAP и
-                    // EMOM (у AMRAP и EMOM они считаются всегда).
-                    onChange({
-                        kind: nextKind,
-                        value: target?.value,
-                        ...(nextKind === "amrap" || nextKind === "emom"
-                            ? { withReps: true, reps: target?.reps }
-                            : nextKind === "seconds"
-                              ? {
-                                    withReps:
-                                        target?.kind === "seconds"
-                                            ? target.withReps
-                                            : false,
-                                    reps:
-                                        target?.kind === "seconds" &&
-                                        target.withReps
-                                            ? target.reps
-                                            : undefined,
-                                }
-                              : {}),
-                    });
-                }}
-            >
-                <option value="reps">Повторения</option>
-                <option value="seconds">Секунды</option>
-                <option value="max">Максимум</option>
-                <option value="amrap">AMRAP</option>
-                <option value="emom">EMOM</option>
-            </select>
-
-            <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={max}
-                className="input__field program-structure-editor__number"
-                aria-label={
-                    kind === "amrap"
-                        ? `Секунды таймера AMRAP в упражнении ${index + 1}`
-                        : kind === "emom"
-                          ? `Секунды одного подхода EMOM в упражнении ${index + 1}`
-                          : kind === "seconds"
-                          ? `Число секунд в упражнении ${index + 1}`
-                          : kind === "max"
-                          ? `Примерное число повторений в максимуме, упражнение ${index + 1}`
-                          : `Число повторений в упражнении ${index + 1}`
-                }
-                placeholder={
-                    isTimer
-                        ? "Секунд"
-                        : kind === "max"
-                          ? "Примерно повторений"
-                          : "Повторений"
-                }
-                value={
-                    secondsLocked ? (secondsFrom.value ?? "") : (target?.value ?? "")
-                }
-                disabled={secondsLocked}
-                onChange={(event) =>
-                    onChange({
-                        ...target,
-                        kind,
-                        value: parseWholeNumber(event.target.value, 1, max),
-                    })
-                }
-            />
-
-            <label
-                className={
-                    kind === "seconds"
-                        ? "program-structure-editor__check"
-                        : "program-structure-editor__check program-structure-editor__check--disabled"
-                }
-            >
-                <input
-                    type="checkbox"
-                    disabled={kind !== "seconds"}
-                    checked={withReps}
-                    onChange={(event) =>
-                        onChange({
-                            kind,
-                            value: target?.value,
-                            withReps: event.target.checked,
-                            reps: event.target.checked ? target?.reps : undefined,
-                        })
-                    }
-                />
-                Считать повторения
-            </label>
-
             {
-                kind === "max" && (
-                    <span className="program-structure-editor__hint">
-                        Человеку во время выполнения покажется слово
-                        «Максимум». Число — примерный результат: после
-                        подхода отметка повторений начнётся с него.
-                    </span>
-                )
-            }
-
-            {
-                withReps && (
-                    <div className="program-structure-editor__target-reps">
-                        <input
-                            type="number"
-                            inputMode="numeric"
-                            min={1}
-                            max={MAX_TARGET_REPS}
-                            className="input__field program-structure-editor__number"
-                            aria-label={`Ориентир повторений в упражнении ${index + 1}`}
-                            placeholder="Повторений"
-                            value={target?.reps ?? ""}
-                            onChange={(event) =>
-                                onChange({
-                                    ...target,
-                                    kind,
-                                    reps: parseWholeNumber(
-                                        event.target.value,
-                                        1,
-                                        MAX_TARGET_REPS
-                                    ),
-                                })
-                            }
-                        />
-
-                        <span className="program-structure-editor__hint">
-                            {
-                                kind === "amrap"
-                                    ? "Примерный результат. Человек увидит таймер, а после подхода отметит, сколько повторений сделал, — отметка начнётся с этого числа."
-                                    : kind === "emom"
-                                      ? "Примерное число повторений за один подход. Перед стартом человек может его изменить, а во время выполнения — менять от подхода к подходу. Число подходов задаётся в настройках комплекса, отдых между подходами поставьте 0 — тогда таймер сам перезапускается. Несколько EMOM-упражнений в одном сете по умолчанию сменяют друг друга: у каждого свой интервал и свои повторения. Режим «все вместе» выбирается в настройках комплекса ниже: тогда все упражнения сета делаются в одном интервале, а секунды задаются у первого упражнения."
-                                      : "Ориентир, человеку во время выполнения не показывается: после подхода он отметит и секунды, и сколько повторений сделал."
-                            }
-                        </span>
-                    </div>
+                multiline ? (
+                    <textarea
+                        {...props}
+                        rows={2}
+                        className="scheme-block__input program-structure-editor__textarea"
+                    />
+                ) : (
+                    <input {...props} type="text" className="scheme-block__input" />
                 )
             }
         </div>
     );
 }
 
-// =====================================================================
-// Упражнения (п.14-15 документа) — из базы упражнений (ссылкой) или
-// своим текстом, порядок фиксирует автор, система его не интерпретирует.
-// Упражнения из базы связаны с их страницами и дают мышцы для картинки
-// схемы; своим текстом записывают то, чего в базе нет.
-// =====================================================================
-
-// Должно совпадать с MAX_BLOCK_EXERCISE_LOAD_LENGTH в app/models_program.py.
-const MAX_LOAD_LENGTH = 100;
-
-// Подсказки для поля «Нагрузка» — только подсказки: можно ввести что
-// угодно (система нагрузку не разбирает, см. ProgramBlockItem.load).
-const LOAD_SUGGESTIONS = [
-    "Максимум",
-    "Технический максимум",
-    "80% от максимума",
-    "20 повторений",
-    "30 секунд",
-    "1 минута",
-];
-
-function ExerciseListEditor({
-    items,
-    isAuto,
-    perSetRounds,
-    defaultRounds,
-    emomTogether,
-    onChange,
+/** Необязательные поля, пока пустые, — ссылки «+ …», чтобы не занимать
+ *  место; как «+ Примечание» у упражнения. */
+function OptionalFields({
+    fields,
 }: {
-    items: ProgramBlockItem[];
-    isAuto: boolean;
-
-    /** EMOM «все вместе»: у не первых упражнений EMOM-сетов секунды
-     *  берутся у первого упражнения. */
-    emomTogether: boolean;
-
-    /** У каждого сета своё число подходов (несколько сетов «по очереди»). */
-    perSetRounds: boolean;
-
-    /** Число подходов комплекса — по умолчанию для сетов без своего. */
-    defaultRounds: number | undefined;
-    onChange: (items: ProgramBlockItem[]) => void;
+    fields: {
+        label: string;
+        value: string | undefined;
+        placeholder?: string;
+        multiline?: boolean;
+        onChange: (value: string) => void;
+    }[];
 }) {
-    const { exercises } = useExercises();
-
-    const loadListId = useId();
-
-    const nameById = useMemo(
-        () => new Map(exercises.map((exercise) => [exercise.id, exercise.name])),
-        [exercises]
-    );
-
-    function updateText(index: number, text: string) {
-        onChange(
-            items.map((item, i) =>
-                i === index && item.kind === "text" ? { ...item, text } : item
-            )
-        );
-    }
-
-    function updateLoad(index: number, load: string) {
-        onChange(
-            items.map((item, i) => (i === index ? { ...item, load } : item))
-        );
-    }
-
-    function updateTarget(index: number, target: ProgramItemTarget) {
-        onChange(
-            items.map((item, i) => (i === index ? { ...item, target } : item))
-        );
-    }
-
-    function updateRounds(index: number, rounds: number | undefined) {
-        onChange(
-            items.map((item, i) => (i === index ? { ...item, rounds } : item))
-        );
-    }
-
-    function updateGrouping(index: number, groupWithPrevious: boolean) {
-        onChange(
-            items.map((item, i) =>
-                i === index ? { ...item, groupWithPrevious } : item
-            )
-        );
-    }
-
-    // Номера сетов — только когда в комплексе есть суперсеты: иначе
-    // каждое упражнение и есть сет, и подписи «Сет 1…» только мешали бы.
-    // Индекс упражнения → индекс первого упражнения его EMOM-сета, если
-    // секунды у упражнения не свои, а общие на интервал.
-    const sharedSecondsFrom = new Map<number, number>();
-
-    if (emomTogether) {
-        const setIndexes: number[][] = [];
-
-        items.forEach((item, index) => {
-            if (index === 0 || !item.groupWithPrevious) {
-                setIndexes.push([index]);
-            } else {
-                setIndexes[setIndexes.length - 1].push(index);
-            }
-        });
-
-        setIndexes.forEach((indexes) => {
-            if (isEmomSet(indexes.map((index) => items[index]))) {
-                indexes.slice(1).forEach((index) => {
-                    sharedSecondsFrom.set(index, indexes[0]);
-                });
-            }
-        });
-    }
-
-    const showSets = isAuto && items.some(
-        (item, index) => index > 0 && item.groupWithPrevious
-    );
-    let setNumber = 0;
-
-    function removeItem(index: number) {
-        onChange(items.filter((_, i) => i !== index));
-    }
-
-    function moveEntry(index: number, direction: -1 | 1) {
-        onChange(moveItem(items, index, direction));
-    }
+    // Открытое поле не пропадает, пока его стирают.
+    const [opened, setOpened] = useState<Record<string, "link" | "typed">>({});
+    const isShown = (field: (typeof fields)[number]) =>
+        Boolean(field.value) || field.label in opened;
+    const hidden = fields.filter((field) => !isShown(field));
 
     return (
-        <div className="program-structure-editor__exercises">
-            <span className="program-structure-editor__field-label">
-                Упражнения
-            </span>
+        <>
+            {
+                fields.filter(isShown).map((field) => (
+                    <TextField
+                        key={field.label}
+                        label={field.label}
+                        value={field.value ?? ""}
+                        placeholder={field.placeholder}
+                        multiline={field.multiline}
+                        autoFocus={opened[field.label] === "link"}
+                        onChange={(value) => {
+                            setOpened((current) => ({
+                                ...current,
+                                [field.label]: current[field.label] ?? "typed",
+                            }));
+                            field.onChange(value);
+                        }}
+                    />
+                ))
+            }
 
             {
-                items.map((item, index) => {
-                    const startsSet = index === 0 || !item.groupWithPrevious;
-
-                    if (startsSet) {
-                        setNumber += 1;
-                    }
-
-                    return (
-                    <Fragment key={index}>
-                    {
-                        showSets && startsSet && (
-                            <span className="program-structure-editor__set-label">
-                                Сет {setNumber}
-                            </span>
-                        )
-                    }
-
-                    <div
-                        className={
-                            showSets && !startsSet
-                                ? "program-structure-editor__exercise-row program-structure-editor__exercise-row--grouped"
-                                : "program-structure-editor__exercise-row"
+                hidden.length > 0 && (
+                    <div className="scheme-block__links">
+                        {
+                            hidden.map((field) => (
+                                <button
+                                    key={field.label}
+                                    type="button"
+                                    className="scheme-block__link"
+                                    onClick={() =>
+                                        setOpened((current) => ({
+                                            ...current,
+                                            [field.label]: "link",
+                                        }))
+                                    }
+                                >
+                                    + {field.label}
+                                </button>
+                            ))
                         }
-                    >
-                        <span className="program-structure-editor__exercise-index">
-                            {index + 1}.
-                        </span>
-
-                        <div className="program-structure-editor__exercise-fields">
-                            {
-                                item.kind === "exercise" ? (
-                                    <span className="program-structure-editor__exercise-linked">
-                                        {nameById.get(item.exerciseId) ?? `Не найдено: ${item.exerciseId}`}
-
-                                        <span className="program-structure-editor__exercise-badge">
-                                            из базы
-                                        </span>
-                                    </span>
-                                ) : (
-                                    <Input
-                                        aria-label={`Упражнение ${index + 1}`}
-                                        value={item.text}
-                                        onChange={(event) =>
-                                            updateText(index, event.target.value)
-                                        }
-                                        placeholder="Своё упражнение, например: Ходьба на руках"
-                                    />
-                                )
-                            }
-
-                            {
-                                isAuto ? (
-                                    <>
-                                        <div className="program-structure-editor__auto-row">
-                                            <TargetField
-                                                index={index}
-                                                target={item.target}
-                                                onChange={(target) =>
-                                                    updateTarget(index, target)
-                                                }
-                                                secondsFrom={
-                                                    sharedSecondsFrom.has(index)
-                                                        ? {
-                                                              value: items[
-                                                                  sharedSecondsFrom.get(
-                                                                      index
-                                                                  )!
-                                                              ].target?.value,
-                                                          }
-                                                        : undefined
-                                                }
-                                            />
-
-                                            {
-                                                perSetRounds && startsSet && (
-                                                    <label className="program-structure-editor__rounds">
-                                                        <span>Подходов</span>
-
-                                                        <input
-                                                            type="number"
-                                                            inputMode="numeric"
-                                                            min={1}
-                                                            max={MAX_ROUNDS}
-                                                            className="input__field program-structure-editor__number"
-                                                            aria-label={`Число подходов в сете с упражнением ${index + 1}`}
-                                                            value={item.rounds ?? defaultRounds ?? ""}
-                                                            onChange={(event) =>
-                                                                updateRounds(
-                                                                    index,
-                                                                    parseWholeNumber(event.target.value, 1, MAX_ROUNDS)
-                                                                )
-                                                            }
-                                                        />
-                                                    </label>
-                                                )
-                                            }
-                                        </div>
-
-                                        {
-                                            index > 0 && (
-                                                <label className="program-structure-editor__check">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={item.groupWithPrevious ?? false}
-                                                        onChange={(event) =>
-                                                            updateGrouping(index, event.target.checked)
-                                                        }
-                                                    />
-                                                    В одном сете с предыдущим
-                                                </label>
-                                            )
-                                        }
-
-                                        <Input
-                                            aria-label={`Примечание к упражнению ${index + 1}`}
-                                            maxLength={MAX_LOAD_LENGTH}
-                                            value={item.load ?? ""}
-                                            onChange={(event) =>
-                                                updateLoad(index, event.target.value)
-                                            }
-                                            placeholder="Примечание (необязательно), например: сумма на обе ноги"
-                                        />
-                                    </>
-                                ) : (
-                                    <Input
-                                        aria-label={`Нагрузка упражнения ${index + 1}`}
-                                        list={loadListId}
-                                        maxLength={MAX_LOAD_LENGTH}
-                                        value={item.load ?? ""}
-                                        onChange={(event) =>
-                                            updateLoad(index, event.target.value)
-                                        }
-                                        placeholder="Нагрузка: 20 повторений, максимум, 30 секунд…"
-                                    />
-                                )
-                            }
-                        </div>
-
-                        <ReorderButtons
-                            index={index}
-                            count={items.length}
-                            onMove={(direction) => moveEntry(index, direction)}
-                        />
-
-                        <button
-                            type="button"
-                            className="program-structure-editor__remove-button"
-                            onClick={() => removeItem(index)}
-                        >
-                            Удалить
-                        </button>
                     </div>
-                    </Fragment>
-                    );
-                })
+                )
             }
+        </>
+    );
+}
 
-            <datalist id={loadListId}>
+function AddButton({
+    children,
+    onClick,
+}: {
+    children: React.ReactNode;
+    onClick: () => void;
+}) {
+    return (
+        <button
+            type="button"
+            className="scheme-block__button scheme-block__button--add"
+            onClick={onClick}
+        >
+            + {children}
+        </button>
+    );
+}
+
+function SchemeProblems({
+    problems,
+    intro,
+    footer,
+    ready,
+}: {
+    problems: string[];
+    intro: string;
+    footer: string;
+    ready: string;
+}) {
+    if (problems.length === 0) {
+        return <p className="program-structure-editor__ready">{ready}</p>;
+    }
+
+    return (
+        <div className="program-structure-editor__problems">
+            <p>{intro}</p>
+
+            <ul>
                 {
-                    LOAD_SUGGESTIONS.map((suggestion) => (
-                        <option key={suggestion} value={suggestion} />
+                    problems.map((problem) => (
+                        <li key={problem}>{problem}</li>
                     ))
                 }
-            </datalist>
+            </ul>
 
-            <ExerciseSearchBox
-                onSelect={(exercise) =>
-                    onChange([
-                        ...items,
-                        { kind: "exercise", exerciseId: exercise.id },
-                    ])
-                }
-                emptyText="В базе нет упражнений."
-            />
-
-            <div>
-                <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => onChange([...items, { kind: "text", text: "" }])}
-                >
-                    Добавить своё упражнение (нет в базе)
-                </Button>
-            </div>
-
-            <p className="program-structure-editor__hint">
-                {
-                    isAuto
-                        ? "Упражнения из базы становятся ссылками, а их мышцы попадают на картинку схемы. Для каждого упражнения выберите, что задано — повторения или секунды, и укажите число: это ориентир, фактический результат человек отметит сам. У упражнения на секунды включите «Считать повторения», если за это время выполняются повторения (подтягивания за 30 секунд), а не удержание позы. Если упражнения образуют суперсет, отметьте «В одном сете с предыдущим»."
-                        : "Упражнения из базы становятся ссылками, а их мышцы попадают на картинку схемы. Если нужного упражнения в базе нет, добавьте своё — оно останется обычным текстом. В поле «Нагрузка» можно написать что угодно: сколько повторений или секунд, «максимум», «80% от максимума»."
-                }
-            </p>
+            <p>{footer}</p>
         </div>
     );
 }
@@ -772,234 +278,122 @@ function ExerciseListEditor({
 // схем самой программы.
 // =====================================================================
 
-const ORDER_OPTIONS: { value: ProgramBlockOrder; label: string }[] = [
-    {
-        value: "sequential",
-        label: "По очереди — сет 1 несколько раз, затем сет 2",
-    },
-    {
-        value: "interleaved",
-        label: "По кругу — сет 1, сет 2 … и так несколько раз подряд",
-    },
-];
-
-const EMOM_MODE_OPTIONS = [
-    {
-        value: "sequence",
-        label: "По очереди — у каждого упражнения свой интервал",
-    },
-    {
-        value: "together",
-        label: "Все вместе — все упражнения за один интервал",
-    },
-];
-
-/** Числа комплекса автоматической схемы: сколько раз повторять и отдых. */
-function AutoBlockFields({
+/** Упражнения комплекса автоматической схемы. */
+function AutoBlockExercises({
     block,
+    isLastBlock,
     onChange,
+    onFlatten,
 }: {
     block: ProgramBlock;
+    isLastBlock: boolean;
     onChange: (block: ProgramBlock) => void;
+    onFlatten: () => void;
 }) {
-    const setsCount = getBlockSets(block).length;
-    const supersets = hasSupersets(block);
-    const order = block.order ?? "sequential";
-    const perSet = hasPerSetRounds(block);
+    // Старый блок, который нельзя перевести в строки подходов без
+    // изменения тренировки: решение — за автором.
+    if (isLegacyBlock(block)) {
+        return (
+            <div className="program-structure-editor__problems">
+                <p>
+                    Этот комплекс настроен по старым правилам: в нём только
+                    часть упражнений круга делается за один EMOM-интервал.
+                    В новом конструкторе так нельзя. Пока вы ничего не
+                    меняете, комплекс работает как раньше.
+                </p>
 
-    // Самое большое число повторений среди сетов: отдых между
-    // подходами нужен, если хотя бы где-то подход не один.
-    const maxRounds = Math.max(
-        ...getSetRounds(block).map((rounds) => rounds ?? 1)
-    );
+                <p>
+                    Чтобы изменить упражнения, переведите комплекс в новый
+                    формат: все EMOM-упражнения в нём будут идти по очереди,
+                    каждое в своём интервале.
+                </p>
 
-    const roundsAreCircles =
-        order === "interleaved" || (setsCount === 1 && supersets);
+                <Button type="button" variant="outline" onClick={onFlatten}>
+                    Перевести в новый формат
+                </Button>
+            </div>
+        );
+    }
 
     return (
-        <div className="program-structure-editor__auto-fields">
-            {
-                perSet ? (
-                    <p className="program-structure-editor__hint">
-                        Число подходов укажите у каждого{" "}
-                        {supersets ? "сета" : "упражнения"} выше — оно может
-                        быть разным.
-                    </p>
-                ) : (
-                    <Input
-                        label={roundsAreCircles ? "Число кругов" : "Число подходов"}
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={MAX_ROUNDS}
-                        value={block.rounds ?? ""}
-                        onChange={(event) =>
-                            onChange({
-                                ...block,
-                                rounds: parseWholeNumber(event.target.value, 1, MAX_ROUNDS),
-                            })
-                        }
-                    />
-                )
-            }
-
-            {
-                hasEmomSet(block) && (
-                    <LabeledSelect
-                        label="EMOM-упражнения в сете"
-                        value={block.emomTogether ? "together" : "sequence"}
-                        options={EMOM_MODE_OPTIONS}
-                        onChange={(value) =>
-                            onChange(
-                                syncEmomTogether({
-                                    ...block,
-                                    emomTogether: value === "together",
-                                })
-                            )
-                        }
-                    />
-                )
-            }
-
-            {
-                setsCount > 1 && (
-                    <LabeledSelect
-                        label="Порядок сетов"
-                        value={order}
-                        options={ORDER_OPTIONS}
-                        onChange={(value) =>
-                            onChange({ ...block, order: value as ProgramBlockOrder })
-                        }
-                    />
-                )
-            }
-
-            {
-                maxRounds > 1 && (
-                    <DurationField
-                        label={roundsAreCircles ? "Отдых между кругами" : "Отдых между подходами"}
-                        value={block.restBetweenRounds}
-                        onChange={(restBetweenRounds) =>
-                            onChange({ ...block, restBetweenRounds })
-                        }
-                    />
-                )
-            }
-
-            {
-                setsCount > 1 && (
-                    <DurationField
-                        label={supersets ? "Отдых между сетами" : "Отдых между упражнениями"}
-                        value={block.restBetweenSets}
-                        onChange={(restBetweenSets) =>
-                            onChange({ ...block, restBetweenSets })
-                        }
-                    />
-                )
-            }
-
-            {
-                supersets && (
-                    <DurationField
-                        label="Отдых внутри сета, между упражнениями (необязательно)"
-                        value={block.restWithinSet}
-                        onChange={(restWithinSet) =>
-                            onChange({ ...block, restWithinSet })
-                        }
-                    />
-                )
-            }
-
-            <DurationField
-                label="Отдых после комплекса, перед следующим (необязательно)"
-                value={block.restAfterBlock}
-                onChange={(restAfterBlock) =>
-                    onChange({ ...block, restAfterBlock })
-                }
-            />
-        </div>
+        <SchemeBlockExercises
+            block={block}
+            isLastBlock={isLastBlock}
+            onChange={onChange}
+        />
     );
 }
 
 function BlockEditor({
     block,
-    isAuto,
+    index,
+    count,
+    isLastBlock,
     onChange,
+    onFlatten,
+    onMove,
+    onRemove,
 }: {
     block: ProgramBlock;
-    isAuto: boolean;
+    index: number;
+    count: number;
+    isLastBlock: boolean;
     onChange: (block: ProgramBlock) => void;
+    onFlatten: () => void;
+    onMove: (direction: -1 | 1) => void;
+    onRemove: () => void;
 }) {
     return (
         <div className="program-structure-editor__block">
-            <Input
+            <div className="program-structure-editor__header">
+                <span className="program-structure-editor__block-title">
+                    Комплекс {index + 1}
+                </span>
+
+                <div className="program-structure-editor__actions">
+                    <ItemActions
+                        index={index}
+                        count={count}
+                        what="комплекс"
+                        onMove={onMove}
+                        onRemove={onRemove}
+                    />
+                </div>
+            </div>
+
+            <TextField
                 label="Название комплекса"
                 value={block.title}
-                onChange={(event) =>
-                    onChange({ ...block, title: event.target.value })
-                }
-                placeholder="Например: Комплекс 1, Финишер, Турник…"
+                onChange={(title) => onChange({ ...block, title })}
+                placeholder="Например: Разминка, Финишер, Турник…"
             />
 
-            <ExerciseListEditor
-                items={block.items}
-                isAuto={isAuto}
-                perSetRounds={isAuto && hasPerSetRounds(block)}
-                defaultRounds={block.rounds}
-                emomTogether={block.emomTogether === true}
-                onChange={(items) =>
-                    onChange(syncEmomTogether({ ...block, items }))
-                }
+            <AutoBlockExercises
+                block={block}
+                isLastBlock={isLastBlock}
+                onChange={onChange}
+                onFlatten={onFlatten}
             />
 
-            {
-                isAuto ? (
-                    <AutoBlockFields block={block} onChange={onChange} />
-                ) : (
-                    <Input
-                        label="Схема / описание выполнения (необязательно)"
-                        value={block.scheme ?? ""}
-                        onChange={(event) =>
-                            onChange({ ...block, scheme: event.target.value })
-                        }
-                        placeholder="Например: 5 × 10 или 4 круга по 10+5+5"
-                    />
-                )
-            }
-
-            <Textarea
-                id={`block-note-${block.id}`}
-                label="Примечание автора (необязательно)"
-                value={block.note ?? ""}
-                onChange={(event) =>
-                    onChange({ ...block, note: event.target.value })
-                }
-                rows={2}
+            <OptionalFields
+                fields={[
+                    {
+                        label: "Примечание к комплексу",
+                        value: block.note,
+                        multiline: true,
+                        onChange: (note) => onChange({ ...block, note }),
+                    },
+                ]}
             />
-
-            {
-                !isAuto && (
-                    <Input
-                        label="Отдых (необязательно)"
-                        value={block.rest ?? ""}
-                        onChange={(event) =>
-                            onChange({ ...block, rest: event.target.value })
-                        }
-                        placeholder="Например: 60-90 секунд или полное восстановление"
-                    />
-                )
-            }
         </div>
     );
 }
 
-function BlockListEditor({
+export function BlockListEditor({
     blocks,
-    isAuto,
     onChange,
 }: {
     blocks: ProgramBlock[];
-    isAuto: boolean;
     onChange: (blocks: ProgramBlock[]) => void;
 }) {
     function updateBlock(index: number, block: ProgramBlock) {
@@ -1007,6 +401,15 @@ function BlockListEditor({
     }
 
     function removeBlock(index: number) {
+        if (
+            !confirmRemoval(
+                blocks[index].items.length === 0,
+                "Удалить комплекс вместе с упражнениями?"
+            )
+        ) {
+            return;
+        }
+
         onChange(blocks.filter((_, i) => i !== index));
     }
 
@@ -1021,55 +424,43 @@ function BlockListEditor({
                 id: generateLocalId("block"),
                 title: "",
                 items: [],
-                // В автоматической схеме комплекс по умолчанию делается
-                // один раз — число повторений автор меняет сам.
-                ...(isAuto ? { rounds: 1 } : {}),
             },
         ]);
     }
+
+    // Пустые комплексы в конце не в счёт: паузы после последнего
+    // упражнения тренировки нет.
+    const lastFilled = blocks.reduce(
+        (last, block, index) => (block.items.length > 0 ? index : last),
+        -1
+    );
 
     return (
         <div className="program-structure-editor__blocks">
             {
                 blocks.map((block, index) => (
-                    <div
+                    <BlockEditor
                         key={block.id}
-                        className="program-structure-editor__block-wrapper"
-                    >
-                        <div className="program-structure-editor__item-header">
-                            <span className="program-structure-editor__item-title">
-                                Комплекс {index + 1}
-                            </span>
-
-                            <ReorderButtons
-                                index={index}
-                                count={blocks.length}
-                                onMove={(direction) =>
-                                    moveBlock(index, direction)
-                                }
-                            />
-
-                            <button
-                                type="button"
-                                className="program-structure-editor__remove-button"
-                                onClick={() => removeBlock(index)}
-                            >
-                                Удалить комплекс
-                            </button>
-                        </div>
-
-                        <BlockEditor
-                            block={block}
-                            isAuto={isAuto}
-                            onChange={(updated) => updateBlock(index, updated)}
-                        />
-                    </div>
+                        block={block}
+                        index={index}
+                        count={blocks.length}
+                        isLastBlock={index >= lastFilled}
+                        onChange={(updated) => updateBlock(index, updated)}
+                        onFlatten={() =>
+                            onChange(
+                                flattenLegacyBlock(
+                                    { id: "", name: "", blocks },
+                                    index
+                                ).blocks
+                            )
+                        }
+                        onMove={(direction) => moveBlock(index, direction)}
+                        onRemove={() => removeBlock(index)}
+                    />
                 ))
             }
 
-            <Button type="button" variant="outline" onClick={addBlock}>
-                Добавить комплекс
-            </Button>
+            <AddButton onClick={addBlock}>Добавить комплекс</AddButton>
         </div>
     );
 }
@@ -1081,140 +472,177 @@ function BlockListEditor({
 // рендерить вовсе, пока она свёрнута.
 // =====================================================================
 
-const MODE_OPTIONS: { value: ProgramSchemeMode; label: string }[] = [
-    {
-        value: "free",
-        label: "Свободная — всё текстом, без таймеров",
-    },
-    {
-        value: "auto",
-        label: "Автоматическая — для прохождения с таймерами",
-    },
-];
+/**
+ * Схема в том виде, в котором с ней работает конструктор: старые блоки
+ * переведены в строки подходов, тренировка при этом та же. Заполненная
+ * схема в сохранённых данных не меняется, пока автор ничего не правит.
+ * Незаполненную переводим сразу: иначе список недостающего говорил бы о
+ * полях, которых в конструкторе уже нет.
+ */
+function useEditableScheme(
+    scheme: ProgramScheme,
+    onChange: (scheme: ProgramScheme) => void
+) {
+    const isAuto = scheme.mode === "auto";
+    const editable = useMemo(
+        () => (isAuto ? upgradeScheme(scheme) : scheme),
+        [isAuto, scheme]
+    );
+    const mustSave =
+        editable !== scheme && getAutoSchemeProblems(scheme).length > 0;
+
+    useEffect(() => {
+        if (mustSave) {
+            onChange(editable);
+        }
+    });
+
+    return { editable, problems: getAutoSchemeProblems(editable) };
+}
+
+/**
+ * Свободная схема — из прежней версии сайта. Редактировать её текстом
+ * больше нельзя: она показывается и сохраняется как есть, пока автор не
+ * решит заполнить её в конструкторе.
+ */
+function FreeScheme({
+    scheme,
+    onConvert,
+}: {
+    scheme: ProgramScheme;
+    onConvert: () => void;
+}) {
+    return (
+        <>
+            <div className="program-structure-editor__problems">
+                <p>
+                    Эта схема заполнена по-старому, текстом. Пока вы её не
+                    переделаете, она показывается и работает как раньше.
+                    Чтобы изменить схему, заполните её в конструкторе:
+                    упражнения и тексты перенесутся, а подходы, повторения и
+                    отдых нужно будет указать числами.
+                </p>
+            </div>
+
+            <div>
+                <Button type="button" variant="primary" onClick={onConvert}>
+                    Заполнить в конструкторе
+                </Button>
+            </div>
+
+            <div className="program-structure-editor__preview">
+                <ProgramSchemeContent scheme={scheme} showMuscles={false} />
+            </div>
+        </>
+    );
+}
 
 function SchemeEditor({
     scheme,
+    original,
+    onRestore,
     onChange,
 }: {
     scheme: ProgramScheme;
+
+    /** Прежняя свободная схема, пока её переделывают. */
+    original?: ProgramScheme;
+    onRestore: () => void;
     onChange: (scheme: ProgramScheme) => void;
 }) {
-    const isAuto = scheme.mode === "auto";
-    const problems = getAutoSchemeProblems(scheme);
-
-    function changeMode(mode: ProgramSchemeMode) {
-        if (mode === "auto") {
-            // Комплексам, у которых ещё нет числа повторений, ставим 1 —
-            // нейтральное значение, автор поменяет его сам.
-            onChange({
-                ...scheme,
-                mode,
-                blocks: scheme.blocks.map((block) => ({
-                    ...block,
-                    rounds: block.rounds ?? 1,
-                })),
-            });
-            return;
-        }
-
-        // Введённые числа не стираем: при возврате в «автоматическую»
-        // они снова будут на месте, а свободная схема их просто не
-        // использует.
-        onChange({ ...scheme, mode });
-    }
+    const { editable, problems } = useEditableScheme(scheme, onChange);
 
     return (
         <div className="program-structure-editor__scheme">
-            <Input
-                label="Название схемы"
-                value={scheme.name}
-                onChange={(event) =>
-                    onChange({ ...scheme, name: event.target.value })
-                }
-                placeholder="Например: Тренировка A"
-            />
-
-            <LabeledSelect
-                label="Режим схемы"
-                value={isAuto ? "auto" : "free"}
-                options={MODE_OPTIONS}
-                onChange={(value) => changeMode(value as ProgramSchemeMode)}
-            />
-
             {
-                isAuto ? (
-                    problems.length > 0 ? (
-                        <div className="program-structure-editor__problems">
-                            <p>
-                                Чтобы по схеме можно было проходить тренировку
-                                с таймерами, заполните:
-                            </p>
+                original && (
+                    <>
+                        <details className="program-structure-editor__original">
+                            <summary>Как схема выглядела раньше</summary>
 
-                            <ul>
-                                {
-                                    problems.map((problem) => (
-                                        <li key={problem}>{problem}</li>
-                                    ))
-                                }
-                            </ul>
+                            <div className="program-structure-editor__preview">
+                                <ProgramSchemeContent
+                                    scheme={original}
+                                    showMuscles={false}
+                                />
+                            </div>
+                        </details>
 
-                            <p>
-                                Версию с неполной автоматической схемой
-                                опубликовать нельзя.
-                            </p>
-                        </div>
-                    ) : (
-                        <p className="program-structure-editor__ready">
-                            Схема заполнена полностью — по ней можно
-                            проходить тренировку с таймерами.
-                        </p>
-                    )
-                ) : (
-                    <p className="program-structure-editor__hint">
-                        В свободной схеме повторения и отдых описываются
-                        текстом, как вам удобно, — без таймеров. Автоматическая
-                        требует точных чисел, зато по ней можно проходить
-                        тренировку с таймерами.
-                    </p>
+                        <button
+                            type="button"
+                            className="scheme-block__link program-structure-editor__restore"
+                            onClick={onRestore}
+                        >
+                            Отменить переделку и вернуть прежнюю схему
+                        </button>
+                    </>
                 )
             }
 
-            <Textarea
-                id={`scheme-description-${scheme.id}`}
-                label="Описание (необязательно)"
-                value={scheme.description ?? ""}
-                onChange={(event) =>
-                    onChange({ ...scheme, description: event.target.value })
-                }
-                rows={2}
+            <TextField
+                label="Название схемы"
+                value={scheme.name}
+                onChange={(name) => onChange({ ...scheme, name })}
+                placeholder="Например: Тренировка A"
+            />
+
+            <OptionalFields
+                fields={[
+                    {
+                        label: "Описание схемы",
+                        value: scheme.description,
+                        multiline: true,
+                        onChange: (description) =>
+                            onChange({ ...scheme, description }),
+                    },
+                ]}
+            />
+
+            <SchemeProblems
+                problems={problems}
+                intro="Чтобы по схеме можно было проходить тренировку с таймерами, заполните:"
+                footer="Версию с незаполненной схемой опубликовать нельзя."
+                ready="Схема заполнена полностью — по ней можно проходить тренировку с таймерами."
             />
 
             <BlockListEditor
-                blocks={scheme.blocks}
-                isAuto={isAuto}
-                onChange={(blocks) => onChange({ ...scheme, blocks })}
+                blocks={editable.blocks}
+                onChange={(blocks) => onChange({ ...editable, blocks })}
             />
 
-            <Textarea
-                id={`scheme-note-${scheme.id}`}
-                label="Примечание (необязательно)"
-                value={scheme.note ?? ""}
-                onChange={(event) =>
-                    onChange({ ...scheme, note: event.target.value })
-                }
-                rows={2}
-            />
-
-            <Input
-                label="Дополнительные материалы (необязательно)"
-                value={scheme.extraMaterials ?? ""}
-                onChange={(event) =>
-                    onChange({ ...scheme, extraMaterials: event.target.value })
-                }
-                placeholder="Например, ссылка на видео с пояснением"
+            <OptionalFields
+                fields={[
+                    {
+                        label: "Примечание к схеме",
+                        value: scheme.note,
+                        multiline: true,
+                        onChange: (note) => onChange({ ...scheme, note }),
+                    },
+                    {
+                        label: "Дополнительные материалы",
+                        value: scheme.extraMaterials,
+                        placeholder: "Например, ссылка на видео с пояснением",
+                        onChange: (extraMaterials) =>
+                            onChange({ ...scheme, extraMaterials }),
+                    },
+                ]}
             />
         </div>
     );
+}
+
+/** «2 комплекса · 5 упражнений». */
+function describeScheme(scheme: ProgramScheme): string {
+    const blocks = scheme.blocks.length;
+    const items = scheme.blocks.reduce(
+        (sum, block) => sum + block.items.length,
+        0
+    );
+
+    return [
+        `${blocks} ${pluralizeRu(blocks, ["комплекс", "комплекса", "комплексов"])}`,
+        `${items} ${pluralizeRu(items, ["упражнение", "упражнения", "упражнений"])}`,
+    ].join(" · ");
 }
 
 function SchemeItem({
@@ -1235,36 +663,100 @@ function SchemeItem({
     onMove: (direction: -1 | 1) => void;
 }) {
     const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
+    const [original, setOriginal] = useState<ProgramScheme | undefined>();
+
+    const isFree = scheme.mode !== "auto";
+    const isIncomplete =
+        !isFree && getAutoSchemeProblems(upgradeScheme(scheme)).length > 0;
+    const isEmpty = !scheme.name && scheme.blocks.length === 0;
 
     return (
-        <div className="program-structure-editor__scheme-wrapper">
-            <div className="program-structure-editor__item-header">
-                <CollapseToggle
-                    isCollapsed={isCollapsed}
-                    onToggle={() => setIsCollapsed((current) => !current)}
-                    label="схему"
-                />
+        <div className="program-structure-editor__card">
+            <div className="program-structure-editor__header">
+                <div className="program-structure-editor__heading">
+                    <span className="program-structure-editor__card-title">
+                        Схема {index + 1}
+                        {scheme.name && `: ${scheme.name}`}
+                    </span>
 
-                <span className="program-structure-editor__item-title">
-                    Схема {index + 1}
-                    {scheme.name && `: ${scheme.name}`}
-                </span>
+                    <span className="program-structure-editor__summary">
+                        {describeScheme(scheme)}
 
-                <ReorderButtons index={index} count={count} onMove={onMove} />
+                        {
+                            isFree && (
+                                <span className="program-structure-editor__badge">
+                                    старый формат
+                                </span>
+                            )
+                        }
 
-                <button
-                    type="button"
-                    className="program-structure-editor__remove-button"
-                    onClick={onRemove}
-                >
-                    Удалить схему
-                </button>
+                        {
+                            isIncomplete && (
+                                <span className="program-structure-editor__badge program-structure-editor__badge--warning">
+                                    не заполнена
+                                </span>
+                            )
+                        }
+                    </span>
+                </div>
+
+                <div className="program-structure-editor__actions">
+                    <button
+                        type="button"
+                        className="scheme-block__button scheme-block__button--primary"
+                        aria-expanded={!isCollapsed}
+                        onClick={() => setIsCollapsed((current) => !current)}
+                    >
+                        {isCollapsed ? (isFree ? "Открыть" : "Изменить") : "Свернуть"}
+                    </button>
+
+                    <ItemActions
+                        index={index}
+                        count={count}
+                        what="схему"
+                        onMove={onMove}
+                        onRemove={() => {
+                            if (
+                                confirmRemoval(
+                                    isEmpty,
+                                    `Удалить схему ${index + 1} вместе с комплексами?`
+                                )
+                            ) {
+                                onRemove();
+                            }
+                        }}
+                    />
+                </div>
             </div>
 
             {
-                !isCollapsed && (
-                    <SchemeEditor scheme={scheme} onChange={onChange} />
-                )
+                !isCollapsed &&
+                    (isFree ? (
+                        <FreeScheme
+                            scheme={scheme}
+                            onConvert={() => {
+                                setOriginal(scheme);
+                                onChange(convertFreeScheme(scheme));
+                            }}
+                        />
+                    ) : (
+                        <SchemeEditor
+                            scheme={scheme}
+                            original={original}
+                            onRestore={() => {
+                                if (
+                                    original &&
+                                    window.confirm(
+                                        "Вернуть прежнюю схему? Всё, что вы заполнили в конструкторе, пропадёт."
+                                    )
+                                ) {
+                                    onChange(original);
+                                    setOriginal(undefined);
+                                }
+                            }}
+                            onChange={onChange}
+                        />
+                    ))
             }
         </div>
     );
@@ -1297,6 +789,7 @@ function SchemeListEditor({
             {
                 id: generateLocalId("scheme"),
                 name: "",
+                mode: "auto",
                 blocks: [],
             },
         ]);
@@ -1319,9 +812,7 @@ function SchemeListEditor({
                 ))
             }
 
-            <Button type="button" variant="outline" onClick={addScheme}>
-                Добавить схему
-            </Button>
+            <AddButton onClick={addScheme}>Добавить схему</AddButton>
         </div>
     );
 }
@@ -1356,14 +847,10 @@ function SectionItem({
 
     return (
         <div className="program-structure-editor__section">
-            <div className="program-structure-editor__item-header">
-                <CollapseToggle
-                    isCollapsed={isCollapsed}
-                    onToggle={() => setIsCollapsed((current) => !current)}
-                    label="раздел"
-                />
-
-                <Input
+            <div className="program-structure-editor__header">
+                <input
+                    type="text"
+                    className="scheme-block__input program-structure-editor__section-name"
                     aria-label={`Название раздела ${index + 1}`}
                     value={section.name ?? ""}
                     onChange={(event) =>
@@ -1372,19 +859,42 @@ function SectionItem({
                     placeholder="Например: Неделя 1"
                 />
 
-                <ReorderButtons index={index} count={count} onMove={onMove} />
+                <div className="program-structure-editor__actions">
+                    <button
+                        type="button"
+                        className="scheme-block__button scheme-block__button--primary"
+                        aria-expanded={!isCollapsed}
+                        onClick={() => setIsCollapsed((current) => !current)}
+                    >
+                        {isCollapsed ? "Открыть" : "Свернуть"}
+                    </button>
 
-                <button
-                    type="button"
-                    className="program-structure-editor__remove-button"
-                    onClick={onRemove}
-                >
-                    Удалить раздел
-                </button>
+                    <ItemActions
+                        index={index}
+                        count={count}
+                        what="раздел"
+                        onMove={onMove}
+                        onRemove={() => {
+                            if (
+                                confirmRemoval(
+                                    section.schemes.length === 0,
+                                    "Удалить раздел вместе со схемами?"
+                                )
+                            ) {
+                                onRemove();
+                            }
+                        }}
+                    />
+                </div>
             </div>
 
             {
-                !isCollapsed && (
+                isCollapsed ? (
+                    <span className="program-structure-editor__summary">
+                        {section.schemes.length}{" "}
+                        {pluralizeRu(section.schemes.length, ["схема", "схемы", "схем"])}
+                    </span>
+                ) : (
                     <SchemeListEditor
                         schemes={section.schemes}
                         initialSchemeIds={initialSchemeIds}
@@ -1412,40 +922,21 @@ export function AutoSchemeEditor({
     scheme: ProgramScheme;
     onChange: (scheme: ProgramScheme) => void;
 }) {
-    const problems = getAutoSchemeProblems(scheme);
+    // У комплекса каталога схема всегда автоматическая.
+    const { editable, problems } = useEditableScheme(scheme, onChange);
 
     return (
         <div className="program-structure-editor__scheme">
-            {
-                problems.length > 0 ? (
-                    <div className="program-structure-editor__problems">
-                        <p>
-                            Чтобы по комплексу можно было тренироваться с
-                            помощником и таймерами, заполните:
-                        </p>
-
-                        <ul>
-                            {
-                                problems.map((problem) => (
-                                    <li key={problem}>{problem}</li>
-                                ))
-                            }
-                        </ul>
-
-                        <p>Комплекс с неполной схемой сохранить нельзя.</p>
-                    </div>
-                ) : (
-                    <p className="program-structure-editor__ready">
-                        Схема заполнена полностью — по ней можно тренироваться
-                        с помощником и таймерами.
-                    </p>
-                )
-            }
+            <SchemeProblems
+                problems={problems}
+                intro="Чтобы по комплексу можно было тренироваться с помощником и таймерами, заполните:"
+                footer="Комплекс с неполной схемой сохранить нельзя."
+                ready="Схема заполнена полностью — по ней можно тренироваться с помощником и таймерами."
+            />
 
             <BlockListEditor
-                blocks={scheme.blocks}
-                isAuto
-                onChange={(blocks) => onChange({ ...scheme, blocks })}
+                blocks={editable.blocks}
+                onChange={(blocks) => onChange({ ...editable, blocks })}
             />
         </div>
     );
@@ -1550,9 +1041,13 @@ export default function ProgramStructureEditor({
                     можно разбить её на разделы.
                 </p>
 
-                <Button type="button" variant="outline" onClick={enableSections}>
+                <button
+                    type="button"
+                    className="scheme-block__link program-structure-editor__restore"
+                    onClick={enableSections}
+                >
                     Разбить на разделы
-                </Button>
+                </button>
             </div>
         );
     }
@@ -1578,19 +1073,17 @@ export default function ProgramStructureEditor({
             }
 
             <div className="program-structure-editor__section-actions">
-                <Button type="button" variant="outline" onClick={addSection}>
-                    Добавить раздел
-                </Button>
+                <AddButton onClick={addSection}>Добавить раздел</AddButton>
 
                 {
                     sections.length === 1 && (
-                        <Button
+                        <button
                             type="button"
-                            variant="outline"
+                            className="scheme-block__link"
                             onClick={disableSections}
                         >
                             Убрать разделы
-                        </Button>
+                        </button>
                     )
                 }
             </div>

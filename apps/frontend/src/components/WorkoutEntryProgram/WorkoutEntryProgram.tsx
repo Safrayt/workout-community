@@ -27,6 +27,10 @@ type WorkoutEntryProgramProps = {
      *  находится схема и строится карта мышц. У старых записей их нет. */
     programSectionId?: string;
     programSchemeId?: string;
+
+    /** false — у записи своя схема, и карта мышц есть у неё: карта
+     *  плана программы рядом только путала бы. */
+    showMuscles?: boolean;
 };
 
 /**
@@ -80,6 +84,7 @@ export default function WorkoutEntryProgram({
     programScheme,
     programSectionId,
     programSchemeId,
+    showMuscles = true,
 }: WorkoutEntryProgramProps) {
     const { exercises } = useExercises();
 
@@ -128,6 +133,7 @@ export default function WorkoutEntryProgram({
     }
 
     const hasMuscles =
+        showMuscles &&
         muscles !== undefined &&
         (muscles.target.length > 0 || muscles.auxiliary.length > 0);
 

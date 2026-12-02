@@ -1,11 +1,15 @@
 import type { ProgramBlock, ProgramScheme } from "../types/program";
 
+import { isAutoScheme } from "./programAuto";
+import { buildRoundTable, formatRoundLabel } from "./schemeRounds";
 import {
-    describeAutoBlock,
-    formatTarget,
-    hasSupersets,
-    isAutoScheme,
-} from "./programAuto";
+    buildSchemeView,
+    formatRowRest,
+    formatRowSummary,
+    formatRowWeight,
+    formatTransitionRest,
+    type SchemeViewGroup,
+} from "./schemeView";
 
 // Экспортируем в 2x относительно логической ширины разметки — иначе
 // текст на скачанной картинке выглядит смазанным на ретина-экранах.
@@ -15,6 +19,7 @@ const PADDING = 28;
 
 // Ширина колонки с номером упражнения внутри комплекса.
 const NUMBER_COLUMN = 30;
+
 
 const COLOR_TEXT = "#1a202c";
 const COLOR_SECONDARY = "#718096";
@@ -36,8 +41,9 @@ const FONT_FAMILY = "sans-serif";
  * помечают и всегда экспортируются без ограничений.
  *
  * Содержимое комплексов должно совпадать с тем, что показывает страница
- * схемы (components/ProgramSchemeContent): у автоматической схемы — цели
- * упражнений, сеты, число подходов или кругов и отдых; у свободной —
+ * схемы (components/ProgramSchemeContent): у автоматической схемы —
+ * строки подходов с весом и отдыхом, паузы между упражнениями, а
+ * суперсеты и круги — по кругам; у свободной —
  * нагрузка упражнений и текстовые «Схема» и «Отдых». Менять только
  * вместе с ней.
  */
@@ -128,16 +134,16 @@ function wrapLines(
 /**
  * Содержимое комплекса по порядку сверху вниз — в том же составе и
  * порядке, что на странице схемы (ProgramSchemeContent): название,
- * упражнения (у автоматической схемы — с подписями «Сет N», когда в
- * комплексе есть суперсеты, и с целью упражнения), затем строки про
- * подходы/круги и отдых (автоматическая схема) либо текст «Схема»
+ * упражнения (у автоматической схемы — со строками подходов и паузами
+ * между упражнениями, суперсеты и круги — по кругам), затем текст «Схема»
  * (свободная), примечание и, у свободной схемы, «Отдых».
  */
 function buildBlockSegments(
     ctx: CanvasRenderingContext2D,
     block: ProgramBlock,
     blockIndex: number,
-    isAuto: boolean,
+    /** Группы и строки подходов — только у автоматической схемы. */
+    groups: SchemeViewGroup[] | undefined,
     nameOf: (exerciseId: string) => string,
     typeOf: (exerciseId: string) => string | undefined,
     width: number
@@ -168,46 +174,164 @@ function buildBlockSegments(
         0
     );
 
-    const showSets = isAuto && hasSupersets(block);
-    let setNumber = 0;
+    /** Название упражнения без типа движения. */
+    const plainName = (item: ProgramBlock["items"][number]) =>
+        (item.kind === "exercise" ? nameOf(item.exerciseId) : item.text).trim() ||
+        "—";
+
+    /** Суперсет или круг — как SchemeRounds на странице. */
+    function addRounds(group: SchemeViewGroup, gapBefore: number) {
+        const table = buildRoundTable(group);
+        const namesOf = (indexes: number[]) =>
+            indexes
+                .map((index) =>
+                    plainName(
+                        group.exercises.find((entry) => entry.index === index)!.item
+                    )
+                )
+                .join(" + ");
+
+        const addText = (
+            text: string,
+            font: string,
+            color: string,
+            lineHeight: number,
+            gap: number
+        ) => add(wrapLines(ctx, text, font, color, width), lineHeight, gap);
+
+        addText(table.title, `700 20px ${FONT_FAMILY}`, COLOR_SCHEME_ACCENT, 26, gapBefore);
+        addText(
+            namesOf(group.exercises.map((entry) => entry.index)),
+            `700 16px ${FONT_FAMILY}`,
+            COLOR_TEXT,
+            22,
+            4
+        );
+
+        [
+            table.legend,
+            ...table.together.map(
+                (indexes) => `${namesOf(indexes)} — вместе в одном интервале.`
+            ),
+            table.rest,
+        ]
+            .filter(Boolean)
+            .forEach((text) =>
+                addText(text, `13px ${FONT_FAMILY}`, COLOR_SECONDARY, 18, 3)
+            );
+
+        const valueFont = `600 16px ${FONT_FAMILY}`;
+
+        // Столбец подписей («11 круг:») — по самой широкой из них.
+        ctx.font = `16px ${FONT_FAMILY}`;
+        const labelColumn = Math.ceil(
+            Math.max(
+                0,
+                ...table.lines.map(
+                    (line) =>
+                        ctx.measureText(`${formatRoundLabel(line, table.unit)}:`).width
+                )
+            ) + 10
+        );
+        const valueWidth = width - labelColumn;
+
+        // Значения одного упражнения — друг под другом: короткие дополняем
+        // слева пробелами шириной в цифру. Если строка не помещается,
+        // переносим её без выравнивания.
+        table.lines.forEach((line, lineIndex) => {
+            const aligned = line.cells
+                .map((cell, column) => cell.padStart(table.widths[column], "\u2007"))
+                .join(" + ");
+
+            ctx.font = valueFont;
+
+            add(
+                ctx.measureText(aligned).width <= valueWidth
+                    ? [{ text: aligned, font: valueFont, color: COLOR_TEXT }]
+                    : wrapLines(ctx, line.cells.join(" + "), valueFont, COLOR_TEXT, valueWidth),
+                23,
+                lineIndex === 0 ? 8 : 2,
+                labelColumn,
+                {
+                    text: `${formatRoundLabel(line, table.unit)}:`,
+                    font: `16px ${FONT_FAMILY}`,
+                    color: COLOR_SECONDARY,
+                    x: 0,
+                }
+            );
+
+            if (line.rest) {
+                add(
+                    wrapLines(ctx, line.rest, `13px ${FONT_FAMILY}`, COLOR_SECONDARY, valueWidth),
+                    18,
+                    0,
+                    labelColumn
+                );
+            }
+        });
+
+        group.exercises.forEach(({ item }) => {
+            if (item.load) {
+                addText(
+                    `${plainName(item)}: ${item.load}`,
+                    `14px ${FONT_FAMILY}`,
+                    COLOR_SECONDARY,
+                    19,
+                    6
+                );
+            }
+        });
+
+        const transitionRest =
+            group.exercises[group.exercises.length - 1]?.transitionRest;
+
+        if (transitionRest !== undefined) {
+            addText(
+                formatTransitionRest(transitionRest),
+                `14px ${FONT_FAMILY}`,
+                COLOR_SECONDARY,
+                19,
+                8
+            );
+        }
+    }
+
+    const isAuto = groups !== undefined;
+    const groupStarts = new Map(
+        groups?.map((group) => [group.exercises[0]?.index, group])
+    );
+    const entryByIndex = new Map(
+        groups?.flatMap((group) =>
+            group.exercises.map((entry) => [entry.index, entry] as const)
+        )
+    );
 
     block.items.forEach((item, itemIndex) => {
-        const startsSet = itemIndex === 0 || !item.groupWithPrevious;
+        const group = groupStarts.get(itemIndex);
+        const entry = entryByIndex.get(itemIndex);
 
-        if (startsSet) {
-            setNumber += 1;
+        if (group && group.exercises.length > 1) {
+            addRounds(group, itemIndex === 0 ? 10 : 16);
+            return;
         }
 
-        const hasSetLabel = showSets && startsSet;
-
-        if (hasSetLabel) {
-            add(
-                [
-                    {
-                        text: `Сет ${setNumber}`,
-                        font: `700 13px ${FONT_FAMILY}`,
-                        color: COLOR_SECONDARY,
-                    },
-                ],
-                18,
-                itemIndex === 0 ? 10 : 14
-            );
+        // Остальные упражнения суперсета или круга уже выведены.
+        if (isAuto && !group) {
+            return;
         }
 
         // Как на странице: после названия упражнения из базы — тип
         // движения (у своих упражнений текстом его нет).
         const movementType =
             item.kind === "exercise" ? typeOf(item.exerciseId) : undefined;
-        const baseName =
-            (item.kind === "exercise" ? nameOf(item.exerciseId) : item.text).trim() ||
-            "—";
+        const baseName = plainName(item);
         const name = movementType ? `${baseName}  ·  ${movementType}` : baseName;
         const nameFont = `700 14px ${FONT_FAMILY}`;
 
         add(
             wrapLines(ctx, name, nameFont, COLOR_TEXT, width - NUMBER_COLUMN),
             20,
-            hasSetLabel ? 2 : itemIndex === 0 ? 8 : 10,
+            itemIndex === 0 ? 8 : 10,
             NUMBER_COLUMN,
             {
                 text: String(itemIndex + 1).padStart(2, "0"),
@@ -217,25 +341,48 @@ function buildBlockSegments(
             }
         );
 
-        // Под названием — то, что автор задал упражнению: у
-        // автоматической схемы цель (повторения, секунды, «Максимум»,
-        // AMRAP, EMOM) и нагрузка, у свободной — только нагрузка.
-        const details = isAuto
-            ? [formatTarget(item.target), item.load].filter(Boolean).join(" · ")
-            : item.load;
-
-        if (details) {
+        const addDetails = (text: string, color: string, gapBefore: number) =>
             add(
                 wrapLines(
                     ctx,
-                    details,
+                    text,
                     `14px ${FONT_FAMILY}`,
-                    COLOR_TEXT,
+                    color,
                     width - NUMBER_COLUMN
                 ),
                 20,
-                2,
+                gapBefore,
                 NUMBER_COLUMN
+            );
+
+        // Строки подходов — по одной на строку картинки.
+        const rows = entry?.rows ?? [];
+        const hasWeight = rows.some((row) => row.weightKind);
+
+        rows.forEach((row) => {
+            addDetails(
+                [
+                    formatRowSummary(row),
+                    hasWeight ? formatRowWeight(row) || "без веса" : "",
+                    formatRowRest(row),
+                ]
+                    .filter(Boolean)
+                    .join(" · "),
+                COLOR_TEXT,
+                2
+            );
+        });
+
+        // Примечание к упражнению; у свободной схемы это нагрузка.
+        if (item.load) {
+            addDetails(item.load, isAuto ? COLOR_SECONDARY : COLOR_TEXT, 2);
+        }
+
+        if (entry?.transitionRest !== undefined) {
+            addDetails(
+                formatTransitionRest(entry.transitionRest),
+                COLOR_SECONDARY,
+                8
             );
         }
     });
@@ -254,23 +401,7 @@ function buildBlockSegments(
         );
     }
 
-    if (isAuto) {
-        describeAutoBlock(block).forEach((line, lineIndex) => {
-            add(
-                wrapLines(
-                    ctx,
-                    line,
-                    lineIndex === 0
-                        ? `600 14px ${FONT_FAMILY}`
-                        : `14px ${FONT_FAMILY}`,
-                    lineIndex === 0 ? COLOR_TEXT : COLOR_SECONDARY,
-                    width
-                ),
-                lineIndex === 0 ? 20 : 19,
-                lineIndex === 0 ? 12 : 6
-            );
-        });
-    } else if (block.scheme) {
+    if (!isAuto && block.scheme) {
         add(
             wrapLines(
                 ctx,
@@ -298,8 +429,8 @@ function buildBlockSegments(
         );
     }
 
-    // У автоматической схемы отдых задан числами и уже выведен строкой
-    // «Отдых: …» выше; текстовое поле block.rest — только у свободной.
+    // У автоматической схемы отдых задан числами и уже выведен в строках
+    // подходов; текстовое поле block.rest — только у свободной.
     if (!isAuto && block.rest) {
         add(
             wrapLines(
@@ -334,6 +465,7 @@ function buildLayout(
     const commands: DrawCommand[] = [];
     const contentWidth = WIDTH - PADDING * 2;
     const isAuto = isAutoScheme(scheme);
+    const view = isAuto ? buildSchemeView(scheme) : undefined;
 
     let y = PADDING;
 
@@ -434,7 +566,7 @@ function buildLayout(
             ctx,
             block,
             index,
-            isAuto,
+            view?.[index],
             nameOf,
             typeOf,
             blockContentWidth

@@ -1,3 +1,5 @@
+import type { ProgramScheme } from "./program";
+
 export type NewWorkoutEntryPhoto = {
 
     id: string;
@@ -23,6 +25,7 @@ export type WorkoutEntryPrefill = Partial<
         | "programScheme"
         | "programSectionId"
         | "programSchemeId"
+        | "scheme"
     >
 >;
 
@@ -56,6 +59,15 @@ export type NewWorkoutEntry = {
      *  редактировании существующей записи): разделы и схемы
      *  предлагаются именно из неё, а не из текущей версии программы. */
     programVersionId?: string;
+
+    /** Схема тренировки — что сделано на самом деле (utils/diaryScheme).
+     *  Нет — схемы у записи нет. */
+    scheme?: ProgramScheme;
+
+    /** Отпечаток схемы программы, подставленной в scheme: пока они
+     *  совпадают, человек схему не менял и её можно заменить без
+     *  вопросов. */
+    schemeTemplate?: string;
 
     title: string;
 

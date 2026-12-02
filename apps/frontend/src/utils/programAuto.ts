@@ -6,6 +6,8 @@ import type {
 } from "../types/program";
 
 import { pluralizeRu } from "./pluralize";
+import { DIARY_SCHEME_ID } from "./schemeRecord";
+import { getSetRowsProblems, hasSetRows } from "./schemeRows";
 
 /**
  * Автоматические схемы программ: разбор сетов и подписи для экрана, а
@@ -50,13 +52,14 @@ export function getBlockSets(block: ProgramBlock): ProgramBlockItem[][] {
 /** Сет из нескольких упражнений, где все цели — EMOM: такие
  *  упражнения можно выполнять вместе за один интервал. */
 export function isEmomSet(set: ProgramBlockItem[]): boolean {
-    return set.length > 1 && set.every((item) => item.target?.kind === "emom");
-}
-
-/** Есть ли в комплексе сет, к которому применим выбор «по очереди /
- *  все вместе» для EMOM. */
-export function hasEmomSet(block: ProgramBlock): boolean {
-    return getBlockSets(block).some(isEmomSet);
+    return (
+        set.length > 1 &&
+        set.every((item) =>
+            item.rows?.length
+                ? item.rows.every((row) => row.target?.kind === "emom")
+                : item.target?.kind === "emom"
+        )
+    );
 }
 
 /** Сет выполняется «все вместе за один интервал». */
@@ -65,46 +68,6 @@ export function isEmomTogetherSet(
     set: ProgramBlockItem[]
 ): boolean {
     return block.emomTogether === true && isEmomSet(set);
-}
-
-/**
- * «Все вместе»: секунды интервала задаются один раз — у первого
- * упражнения сета; у остальных подставляется то же число, чтобы в схеме
- * не оставалось расходящихся значений. Если менять нечего, возвращает
- * тот же объект.
- */
-export function syncEmomTogether(block: ProgramBlock): ProgramBlock {
-    if (block.emomTogether !== true) {
-        return block;
-    }
-
-    const replacements = new Map<ProgramBlockItem, ProgramBlockItem>();
-
-    getBlockSets(block).forEach((set) => {
-        if (!isEmomSet(set)) {
-            return;
-        }
-
-        const seconds = set[0].target?.value;
-
-        set.slice(1).forEach((item) => {
-            if (item.target && item.target.value !== seconds) {
-                replacements.set(item, {
-                    ...item,
-                    target: { ...item.target, value: seconds },
-                });
-            }
-        });
-    });
-
-    if (replacements.size === 0) {
-        return block;
-    }
-
-    return {
-        ...block,
-        items: block.items.map((item) => replacements.get(item) ?? item),
-    };
 }
 
 export function hasSupersets(block: ProgramBlock): boolean {
@@ -197,6 +160,20 @@ export function formatTarget(target: ProgramItemTarget | undefined): string {
  * сколько раз повторять и какой отдых. Пустые строки не возвращаются.
  */
 export function describeAutoBlock(block: ProgramBlock): string[] {
+    // Новый формат: числа и паузы — в строках у каждого упражнения.
+    if (hasSetRows(block)) {
+        const total = block.items.reduce(
+            (sum, item) =>
+                sum +
+                (item.rows ?? []).reduce((count, row) => count + row.count, 0),
+            0
+        );
+
+        return [
+            `Всего ${total} ${pluralizeRu(total, ["подход", "подхода", "подходов"])}`,
+        ];
+    }
+
     const sets = getBlockSets(block);
     const setRounds = getSetRounds(block).map((rounds) => rounds ?? 1);
     const rounds = setRounds[0] ?? 1;
@@ -294,6 +271,17 @@ export function getAutoSchemeProblems(scheme: ProgramScheme): string[] {
 
         if (block.items.length === 0) {
             problems.push(`${title}: нет упражнений`);
+            return;
+        }
+
+        if (hasSetRows(block)) {
+            problems.push(
+                ...getSetRowsProblems(
+                    block,
+                    title,
+                    scheme.id === DIARY_SCHEME_ID
+                )
+            );
             return;
         }
 

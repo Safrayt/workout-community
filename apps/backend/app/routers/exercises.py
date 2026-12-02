@@ -7,9 +7,11 @@ from sqlmodel import Session, select
 
 from app.auth import ensure_admin, get_current_user
 from app.database import get_session
+from app.diary_scheme import diary_scheme_exercise_ids
 from app.files import delete_upload, save_image, save_video
 from app.models import User
 from app.models_complex import ComplexDB
+from app.models_diary import WorkoutEntry
 from app.models_exercise import (
     ExerciseDB,
     ExerciseRead,
@@ -218,6 +220,26 @@ def delete_exercise(
                 "Нельзя удалить упражнение — оно используется в программах: "
                 + ", ".join(f"«{title}»" for title in sorted(titles))
                 + ". Сначала уберите его из схем этих программ."
+            ),
+        )
+
+    # И для схем тренировок в дневниках: иначе из записей пропало бы, что
+    # именно человек делал. Называем только число записей: чужие записи
+    # могут быть приватными.
+    diary_count = sum(
+        1
+        for scheme in session.exec(
+            select(WorkoutEntry.scheme).where(WorkoutEntry.scheme.is_not(None))
+        ).all()
+        if exercise_id in diary_scheme_exercise_ids(scheme)
+    )
+
+    if diary_count:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Нельзя удалить упражнение — оно есть в схемах тренировок "
+                f"в дневниках пользователей (записей: {diary_count})."
             ),
         )
 

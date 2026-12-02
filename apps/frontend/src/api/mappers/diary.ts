@@ -11,6 +11,14 @@ import type { Comment } from "../../types/comment";
 import type { DiaryRecordType } from "../../types/diaryRecord";
 
 import { resolveMediaUrl } from "../media";
+import {
+    mapApiSchemeToScheme,
+    mapSchemeToApi,
+    type ApiProgramScheme,
+} from "./program";
+
+import { cleanDiaryScheme } from "../../utils/diaryScheme";
+import { DIARY_SCHEME_ID } from "../../utils/schemeRecord";
 
 export type ApiPhoto = {
     id: number;
@@ -36,6 +44,7 @@ export type ApiWorkoutEntry = {
     program_scheme: string | null;
     program_section_id?: string | null;
     program_scheme_id?: string | null;
+    scheme?: ApiProgramScheme | null;
     date: string;
     time_of_day: TimeOfDay | null;
     title: string;
@@ -70,6 +79,12 @@ export function mapApiWorkoutEntryToEntry(
         programScheme: apiEntry.program_scheme ?? undefined,
         programSectionId: apiEntry.program_section_id ?? undefined,
         programSchemeId: apiEntry.program_scheme_id ?? undefined,
+        scheme: apiEntry.scheme
+            ? mapApiSchemeToScheme(
+                  { ...apiEntry.scheme, id: DIARY_SCHEME_ID },
+                  DIARY_SCHEME_ID
+              )
+            : undefined,
         date: apiEntry.date,
         timeOfDay: apiEntry.time_of_day ?? undefined,
         tags: apiEntry.tags.length > 0 ? apiEntry.tags : undefined,
@@ -88,7 +103,11 @@ export function mapApiWorkoutEntryToEntry(
 export function mapNewWorkoutEntryToApi(
     entry: NewWorkoutEntry
 ): Record<string, unknown> {
+    const scheme = cleanDiaryScheme(entry.scheme);
+
     return {
+        // null — схемы нет (или её убрали при редактировании).
+        scheme: scheme ? mapSchemeToApi(scheme) : null,
         date: entry.date,
         time_of_day: entry.timeOfDay || null,
         playground_id: entry.playgroundId

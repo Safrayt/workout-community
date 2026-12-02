@@ -1,54 +1,5 @@
-.program-structure-editor {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-}
-
-.program-structure-editor__hint {
-    margin: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
-}
-
-.program-structure-editor__section,
-.program-structure-editor__scheme-wrapper,
-.program-structure-editor__block-wrapper {
-    border: 1px solid var(--color-border);
-    border-left-width: 4px;
-    border-radius: var(--radius-md);
-    padding: var(--space-3);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-}
-
-/* Разделы, схемы и блоки различаются по цвету левой полосы и лёгкому
-   оттенку фона — так проще на глаз понять, на каком уровне вложенности
-   находишься, особенно когда разделов/схем несколько подряд. */
-.program-structure-editor__section {
-    background: #ebf8ff;
-    border-left-color: var(--color-accent);
-}
-
-.program-structure-editor__scheme-wrapper {
-    margin-left: var(--space-3);
-    background: #f0fff4;
-    border-left-color: var(--color-primary);
-}
-
-.program-structure-editor__block-wrapper {
-    margin-left: var(--space-3);
-    background: #fffaf0;
-    border-left-color: var(--color-warning);
-}
-
+.program-structure-editor,
 .program-structure-editor__scheme,
-.program-structure-editor__block {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-}
-
 .program-structure-editor__schemes,
 .program-structure-editor__blocks {
     display: flex;
@@ -56,129 +7,113 @@
     gap: var(--space-3);
 }
 
-.program-structure-editor__item-header {
+/* Оформление — как у конструктора упражнений: белые карточки с тонкой
+   рамкой, кнопки и поля из scheme-block-exercises.css. Уровни вложенности
+   различаются фоном и заголовками. */
+.program-structure-editor__section {
     display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+
+    padding: var(--space-3);
+
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+}
+
+.program-structure-editor__card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+
+    padding: var(--space-4);
+
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+}
+
+.program-structure-editor__block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+
+    padding: var(--space-3);
+
+    background: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+}
+
+.program-structure-editor__header {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: var(--space-2);
 }
 
-.program-structure-editor__item-header > .input {
-    flex: 1;
-}
-
-.program-structure-editor__item-title {
-    font-weight: 600;
-    flex: 1;
+.program-structure-editor__heading {
+    flex: 1 1 12rem;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+
+    display: flex;
+    flex-direction: column;
 }
 
+.program-structure-editor__card-title {
+    font-size: var(--font-size-lg);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.program-structure-editor__block-title {
+    font-weight: 700;
+    color: var(--color-text-secondary);
+}
+
+.program-structure-editor__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+}
+
+.program-structure-editor__badge {
+    padding: 0 var(--space-2);
+
+    background: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+
+.program-structure-editor__badge--warning {
+    color: var(--color-text);
+    background: #fffaf0;
+    border-color: var(--color-warning);
+}
+
+.program-structure-editor__actions,
 .program-structure-editor__section-actions {
     display: flex;
-    gap: var(--space-2);
     flex-wrap: wrap;
-}
-
-.program-structure-editor__reorder {
-    display: flex;
-    gap: var(--space-1);
-}
-
-.program-structure-editor__icon-button {
-    border: 1px solid var(--color-border);
-    background: var(--color-surface);
-    border-radius: var(--radius-sm);
-    width: 28px;
-    height: 28px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.program-structure-editor__icon-button:disabled {
-    opacity: 0.4;
-    cursor: default;
-}
-
-.program-structure-editor__collapse-toggle {
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    width: 24px;
-    height: 24px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-size-base);
-    color: var(--color-text-secondary);
-    border-radius: var(--radius-sm);
-}
-
-.program-structure-editor__collapse-toggle:hover {
-    background: rgba(0, 0, 0, 0.06);
-    color: var(--color-text);
-}
-
-.program-structure-editor__remove-button {
-    border: 1px solid var(--color-danger, #c53030);
-    color: var(--color-danger, #c53030);
-    background: var(--color-surface);
-    border-radius: var(--radius-sm);
-    padding: 4px 10px;
-    font-size: var(--font-size-sm);
-    cursor: pointer;
-    white-space: nowrap;
-}
-
-.program-structure-editor__exercises {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-}
-
-.program-structure-editor__field-label {
-    font-weight: 500;
-    font-size: var(--font-size-sm);
-    color: var(--color-text);
-}
-
-.program-structure-editor__exercise-row {
-    display: flex;
     align-items: center;
     gap: var(--space-2);
 }
 
-/* Название упражнения и под ним — нагрузка. */
-.program-structure-editor__exercise-fields {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
+.program-structure-editor__section-name {
+    flex: 1 1 12rem;
     min-width: 0;
+    font-weight: 700;
 }
 
-/* Упражнение из базы: название (не редактируется — оно из базы) и метка. */
-.program-structure-editor__exercise-linked {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    min-width: 0;
-    font-weight: 500;
-}
-
-.program-structure-editor__exercise-badge {
-    font-size: var(--font-size-sm);
-    font-weight: 400;
-    color: var(--color-text-secondary);
-    background: var(--color-background);
-    border-radius: var(--radius-sm);
-    padding: 2px 8px;
+.program-structure-editor__textarea {
+    width: 100%;
+    padding: var(--space-2);
+    resize: vertical;
 }
 
 .program-structure-editor__hint {
@@ -187,76 +122,28 @@
     color: var(--color-text-secondary);
 }
 
-.program-structure-editor__exercise-index {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
-    min-width: 1.5em;
+.program-structure-editor__restore {
+    align-self: flex-start;
 }
 
-/* --- Автоматические схемы ------------------------------------------- */
-
-/* Компактные числовые поля (повторения, секунды, минуты). Селектор с
-   .program-structure-editor — чтобы перебить ширину общих полей ввода. */
-.program-structure-editor .program-structure-editor__number {
-    width: 6rem;
-    flex: none;
-    padding: var(--space-2) var(--space-3);
-}
-
-.program-structure-editor .program-structure-editor__target-kind {
-    width: auto;
-    flex: none;
-    padding: var(--space-2) var(--space-3);
-}
-
-/* Что задано в упражнении (повторения/секунды) и число — в одну строку. */
-.program-structure-editor__target {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-}
-
-.program-structure-editor__check {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--font-size-sm);
-    cursor: pointer;
-}
-
-/* Подпись «Сет N» над группой упражнений и отступ у упражнений, которые
-   входят в один сет с предыдущим. */
-.program-structure-editor__set-label {
-    margin-top: var(--space-1);
-    font-size: var(--font-size-sm);
-    font-weight: 700;
-    color: var(--color-text-secondary);
-}
-
-.program-structure-editor__exercise-row--grouped {
-    margin-left: var(--space-4);
-    padding-left: var(--space-3);
-    border-left: 2px solid var(--color-border);
-}
-
-/* Числа комплекса: сколько раз повторять и отдых. */
-.program-structure-editor__auto-fields {
+/* Прежняя свободная схема — так же, как на странице программы. */
+.program-structure-editor__preview {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+
+    padding: var(--space-3);
+
+    background: var(--color-background);
+    border-radius: var(--radius-lg);
 }
 
-.program-structure-editor__duration {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-}
+.program-structure-editor__original > summary {
+    min-height: 44px;
+    line-height: 44px;
 
-.program-structure-editor__duration-inputs {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
 }
 
 /* Чего не хватает схеме / схема готова. */
@@ -286,31 +173,17 @@
     font-size: var(--font-size-sm);
 }
 
-/* Цель упражнения и число подходов его сета — в одну строку. */
-.program-structure-editor__auto-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-}
+/* На телефоне уровней много, а ширины мало: поля внутри рамок меньше. */
+@media (max-width: 480px) {
+    .program-structure-editor__section,
+    .program-structure-editor__card,
+    .program-structure-editor__block,
+    .program-structure-editor__preview {
+        padding: var(--space-2);
+    }
 
-.program-structure-editor__rounds {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--font-size-sm);
-}
-
-/* «Считать повторения» недоступно, пока выбраны повторения. */
-.program-structure-editor__check--disabled {
-    color: var(--color-text-secondary);
-    cursor: not-allowed;
-}
-
-.program-structure-editor__target-reps {
-    display: flex;
-    flex-basis: 100%;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
+    .program-structure-editor .scheme-block__group,
+    .program-structure-editor .scheme-block__row {
+        padding: var(--space-2);
+    }
 }

@@ -1,0 +1,148 @@
+/* Настройка схемы перед прохождением. Карточки упражнений — как в
+   конструкторе (scheme-block-exercises.css). */
+.program-scheme-prepare {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: 720px;
+}
+
+.program-scheme-prepare__back {
+    color: var(--color-text-secondary);
+    text-decoration: none;
+    font-size: var(--font-size-sm);
+}
+
+.program-scheme-prepare__eyebrow {
+    margin: 0;
+
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+}
+
+.program-scheme-prepare__title {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.program-scheme-prepare__lead,
+.program-scheme-prepare__note,
+.program-scheme-prepare__hint {
+    margin: 0;
+}
+
+.program-scheme-prepare__note {
+    white-space: pre-line;
+    color: var(--color-text-secondary);
+}
+
+.program-scheme-prepare__hint,
+.program-scheme-prepare__message {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+}
+
+.program-scheme-prepare__saved,
+.program-scheme-prepare__legacy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+
+    padding: var(--space-4);
+
+    background: #f0fff4;
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-md);
+}
+
+.program-scheme-prepare__legacy {
+    background: #fffaf0;
+    border-color: var(--color-warning);
+}
+
+.program-scheme-prepare__saved-text,
+.program-scheme-prepare__legacy p {
+    margin: 0;
+}
+
+.program-scheme-prepare__saved-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+}
+
+.program-scheme-prepare__saved-actions a {
+    text-decoration: none;
+}
+
+.program-scheme-prepare__changed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+
+    padding: 0 var(--space-3);
+
+    font-size: var(--font-size-sm);
+
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.program-scheme-prepare__reset {
+    min-height: 44px;
+    padding: 0;
+
+    font: inherit;
+    color: var(--color-text-secondary);
+    text-decoration: underline;
+
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+.program-scheme-prepare__block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.program-scheme-prepare__block-title {
+    margin: 0;
+    font-size: var(--font-size-lg);
+}
+
+.program-scheme-prepare__problems {
+    padding: var(--space-3);
+
+    font-size: var(--font-size-sm);
+
+    background: #fffaf0;
+    border: 1px solid var(--color-warning);
+    border-radius: var(--radius-md);
+}
+
+.program-scheme-prepare__problems p,
+.program-scheme-prepare__problems ul {
+    margin: 0;
+}
+
+.program-scheme-prepare__start {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+
+    padding-top: var(--space-4);
+
+    border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 480px) {
+    .program-scheme-prepare__start {
+        align-items: stretch;
+    }
+}

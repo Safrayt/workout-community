@@ -24,6 +24,11 @@ from sqlmodel import Session, select
 
 from app.auth import ensure_admin, get_current_user, get_optional_current_user
 from app.database import engine, get_session
+from app.diary_scheme import (
+    describe_diary_scheme,
+    diary_scheme_exercise_ids,
+    normalize_diary_scheme,
+)
 from app.files import UPLOAD_ROOT, delete_image, save_image
 from app.models import User
 from app.models_notification import NotificationType
@@ -257,6 +262,34 @@ def _schedule_temperature_retry(
     background_tasks.add_task(_retry_entry_temperature, entry.id)
 
 
+def _checked_scheme(raw: Optional[dict], session: Session) -> Optional[dict]:
+    """Схема тренировки в том виде, в каком она сохраняется в записи."""
+    try:
+        scheme = normalize_diary_scheme(raw)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    exercise_ids = diary_scheme_exercise_ids(scheme)
+
+    if exercise_ids:
+        known = set(
+            session.exec(
+                select(ExerciseDB.id).where(ExerciseDB.id.in_(exercise_ids))
+            ).all()
+        )
+
+        if any(item not in known for item in exercise_ids):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "В схеме есть упражнение, которого нет в базе упражнений. "
+                    "Замените или уберите его."
+                ),
+            )
+
+    return scheme
+
+
 @router.post("/entries", response_model=WorkoutEntryRead)
 def create_workout_entry(
     data: WorkoutEntryCreate,
@@ -288,6 +321,8 @@ def create_workout_entry(
         )
         entry_data["program_section"] = section_name
         entry_data["program_scheme"] = scheme_name
+
+    entry_data["scheme"] = _checked_scheme(data.scheme, session)
 
     entry = WorkoutEntry(**entry_data, user_id=current_user.id)
 
@@ -440,9 +475,10 @@ def get_muscle_load(
     """
     Какие мышцы нагружал пользователь за период [date_from, date_to]
     (включительно) — для карты мышц на странице профиля. Считается по
-    записям дневника: упражнения из базы в выбранной схеме программы
-    (по версии, на которой записана тренировка) и в выполненных комплексах,
-    привязанных к записи. Записи без схемы и комплексов ничего не дают.
+    записям дневника: упражнения из базы в схеме тренировки самой записи, а
+    если её нет — в выбранной схеме программы (по версии, на которой
+    записана тренировка), и в выполненных комплексах, привязанных к записи.
+    Записи без схемы и комплексов ничего не дают.
 
     Приватность та же, что у списка записей: закрытый дневник виден только
     владельцу, а записи «только мне» — только владельцу и администратору.
@@ -476,6 +512,14 @@ def get_muscle_load(
     versions: dict[int, Optional[ProgramVersionDB]] = {}
 
     for entry in entries:
+        # Своя схема записи показывает, что сделано на самом деле, —
+        # схема программы тогда не учитывается.
+        if entry.id is not None and entry.scheme:
+            exercise_ids_by_entry[entry.id].update(
+                diary_scheme_exercise_ids(entry.scheme)
+            )
+            continue
+
         if entry.id is None or not entry.program_version_id or not entry.program_scheme_id:
             continue
 
@@ -650,6 +694,11 @@ def update_workout_entry(
     _ensure_entry_owner(entry, current_user)
 
     updates = data.model_dump(exclude_unset=True, exclude={"clear_program"})
+
+    # Схему проверяем до всех остальных изменений: с ошибкой в ней
+    # запись не меняется вовсе.
+    if "scheme" in updates:
+        updates["scheme"] = _checked_scheme(updates["scheme"], session)
 
     if "tags" in updates:
         _validate_tags(updates["tags"])
@@ -1627,6 +1676,21 @@ def export_diary(
         ).all():
             versions[version.id] = version
 
+    scheme_exercise_ids = {
+        exercise_id
+        for entry in workout_entries
+        for exercise_id in diary_scheme_exercise_ids(entry.scheme)
+    }
+    exercise_names: dict[str, str] = {}
+    if scheme_exercise_ids:
+        exercise_names = dict(
+            session.exec(
+                select(ExerciseDB.id, ExerciseDB.name).where(
+                    ExerciseDB.id.in_(scheme_exercise_ids)
+                )
+            ).all()
+        )
+
     lines: List[str] = [
         f"Дневник тренировок — {current_user.nickname}",
         f"Экспортировано: {datetime.now(timezone.utc).strftime('%d.%m.%Y %H:%M')} UTC",
@@ -1679,6 +1743,12 @@ def export_diary(
 
                 if record.description:
                     lines.append(f"Описание: {record.description}")
+
+                if record.scheme:
+                    lines.append("Схема тренировки:")
+                    lines.extend(
+                        describe_diary_scheme(record.scheme, exercise_names)
+                    )
 
                 photos = record.photos
             else:

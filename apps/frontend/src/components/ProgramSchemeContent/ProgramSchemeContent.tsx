@@ -6,19 +6,23 @@ import "../../styles/components/program-scheme-content.css";
 import MuscleMap from "../MuscleMap/MuscleMap";
 import MuscleMapLegend from "../MuscleMapLegend/MuscleMapLegend";
 
-import type { ProgramScheme } from "../../types/program";
+import SchemeRounds from "./SchemeRounds";
+
+import type { ProgramBlockItem, ProgramScheme } from "../../types/program";
 
 import { useExercises } from "../../context/ExerciseContext";
 import { muscleGroupLabels } from "../../constants/muscleGroups";
 import { movementTypeLabels } from "../../constants/movementTypes";
 import { getComplexMuscles } from "../../utils/complexMuscles";
 import { getSchemeExercises } from "../../utils/programExercises";
+import { isAutoScheme } from "../../utils/programAuto";
 import {
-    describeAutoBlock,
-    formatTarget,
-    hasSupersets,
-    isAutoScheme,
-} from "../../utils/programAuto";
+    buildSchemeView,
+    formatRowRest,
+    formatRowSummary,
+    formatRowWeight,
+    formatTransitionRest,
+} from "../../utils/schemeView";
 
 type ProgramSchemeContentProps = {
     scheme: ProgramScheme;
@@ -26,6 +30,10 @@ type ProgramSchemeContentProps = {
     /** false — не показывать «Нагружаемые мышцы» (страница комплекса
      *  показывает их сама). */
     showMuscles?: boolean;
+
+    /** Это результат из записи дневника: показываются сделанные
+     *  повторения. */
+    isRecord?: boolean;
 };
 
 /**
@@ -43,6 +51,7 @@ type ProgramSchemeContentProps = {
 export default function ProgramSchemeContent({
     scheme,
     showMuscles = true,
+    isRecord = false,
 }: ProgramSchemeContentProps) {
     const { exercises, isLoading } = useExercises();
 
@@ -57,9 +66,33 @@ export default function ProgramSchemeContent({
     const hasMuscles = muscles.target.length > 0 || muscles.auxiliary.length > 0;
 
     // Автоматическая схема: вместо свободного текста («Схема», «Отдых»)
-    // показываем то, что автор задал числами, — повторения/секунды у
-    // упражнений, сколько раз повторять и отдых.
+    // у каждого упражнения строки подходов с весом и отдыхом.
     const isAuto = isAutoScheme(scheme);
+    const view = isAuto ? buildSchemeView(scheme) : undefined;
+
+    // Название упражнения: из базы — ссылка, своё — обычный текст.
+    const renderName = (item: ProgramBlockItem) => {
+        if (item.kind === "text") {
+            return item.text;
+        }
+
+        const exercise = exerciseById.get(item.exerciseId);
+
+        return exercise ? (
+            <Link
+                to={`/knowledge/exercises/${exercise.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="program-scheme-content__link"
+            >
+                {exercise.name}
+            </Link>
+        ) : (
+            <span className="program-scheme-content__note-inline">
+                {isLoading ? "…" : "Упражнение недоступно"}
+            </span>
+        );
+    };
 
     return (
         <>
@@ -87,9 +120,21 @@ export default function ProgramSchemeContent({
 
             {
                 scheme.blocks.map((block, blockIndex) => {
-                    const autoLines = isAuto ? describeAutoBlock(block) : [];
-                    const showSets = isAuto && hasSupersets(block);
-                    let setNumber = 0;
+                    // Номер упражнения → суперсет или круг, который с него
+                    // начинается, и строки подходов.
+                    const groupStarts = new Map(
+                        view?.[blockIndex].map((group) => [
+                            group.exercises[0]?.index,
+                            group,
+                        ])
+                    );
+                    const entryByIndex = new Map(
+                        view?.[blockIndex].flatMap((group) =>
+                            group.exercises.map(
+                                (entry) => [entry.index, entry] as const
+                            )
+                        )
+                    );
 
                     return (
                     <section
@@ -111,31 +156,39 @@ export default function ProgramSchemeContent({
                                                         ? exerciseById.get(item.exerciseId)
                                                         : undefined;
 
-                                                const startsSet = index === 0 || !item.groupWithPrevious;
+                                                const group = groupStarts.get(index);
+                                                const entry = entryByIndex.get(index);
 
-                                                if (startsSet) {
-                                                    setNumber += 1;
+                                                // Суперсет или круг показывается одним
+                                                // элементом списка — по кругам.
+                                                if (group && group.exercises.length > 1) {
+                                                    return (
+                                                        <li
+                                                            key={index}
+                                                            className="program-scheme-content__item"
+                                                        >
+                                                            <SchemeRounds
+                                                                group={group}
+                                                                renderName={renderName}
+                                                                isRecord={isRecord}
+                                                            />
+                                                        </li>
+                                                    );
                                                 }
 
-                                                const details = isAuto
-                                                    ? [formatTarget(item.target), item.load]
-                                                          .filter(Boolean)
-                                                          .join(" · ")
-                                                    : item.load;
+                                                if (isAuto && !group) {
+                                                    return null;
+                                                }
+
+                                                const rows = entry?.rows;
+                                                // Колонка веса нужна, только если он есть хотя бы в одной строке.
+                                                const hasWeight = rows?.some((row) => row.weightKind);
 
                                                 return (
                                                     <li
                                                         key={index}
                                                         className="program-scheme-content__item"
                                                     >
-                                                        {
-                                                            showSets && startsSet && (
-                                                                <p className="program-scheme-content__set-label">
-                                                                    Сет {setNumber}
-                                                                </p>
-                                                            )
-                                                        }
-
                                                         <div className="program-scheme-content__row">
                                                             <div className="program-scheme-content__number">
                                                                 {String(index + 1).padStart(2, "0")}
@@ -143,41 +196,63 @@ export default function ProgramSchemeContent({
 
                                                             <div className="program-scheme-content__body">
                                                                 <p className="program-scheme-content__name">
-                                                                    {
-                                                                        item.kind === "text" ? (
-                                                                            item.text
-                                                                        ) : exercise ? (
-                                                                            <>
-                                                                                <Link
-                                                                                    to={`/knowledge/exercises/${exercise.id}`}
-                                                                                    target="_blank"
-                                                                                    rel="noopener noreferrer"
-                                                                                    className="program-scheme-content__link"
-                                                                                >
-                                                                                    {exercise.name}
-                                                                                </Link>
+                                                                    {renderName(item)}
 
-                                                                                <span className="program-scheme-content__exercise-type">
-                                                                                    {movementTypeLabels[exercise.movementType]}
-                                                                                </span>
-                                                                            </>
-                                                                        ) : (
-                                                                            <span className="program-scheme-content__note-inline">
-                                                                                {isLoading ? "…" : "Упражнение недоступно"}
+                                                                    {
+                                                                        exercise && (
+                                                                            <span className="program-scheme-content__exercise-type">
+                                                                                {movementTypeLabels[exercise.movementType]}
                                                                             </span>
                                                                         )
                                                                     }
                                                                 </p>
 
                                                                 {
-                                                                    details && (
+                                                                    rows && rows.length > 0 && (
+                                                                        <ul className="program-scheme-content__set-rows">
+                                                                            {
+                                                                                rows.map((row, rowIndex) => (
+                                                                                    <li
+                                                                                        key={rowIndex}
+                                                                                        className="program-scheme-content__set-row"
+                                                                                    >
+                                                                                        <span className="program-scheme-content__set-summary">
+                                                                                            {formatRowSummary(row, isRecord)}
+                                                                                        </span>
+                                                                                        {
+                                                                                            hasWeight && (
+                                                                                                <span className="program-scheme-content__set-weight">
+                                                                                                    {formatRowWeight(row) || "без веса"}
+                                                                                                </span>
+                                                                                            )
+                                                                                        }
+                                                                                        <span className="program-scheme-content__set-rest">
+                                                                                            {formatRowRest(row)}
+                                                                                        </span>
+                                                                                    </li>
+                                                                                ))
+                                                                            }
+                                                                        </ul>
+                                                                    )
+                                                                }
+
+                                                                {
+                                                                    item.load && (
                                                                         <p className="program-scheme-content__description">
-                                                                            {details}
+                                                                            {item.load}
                                                                         </p>
                                                                     )
                                                                 }
                                                             </div>
                                                         </div>
+
+                                                        {
+                                                            entry?.transitionRest !== undefined && (
+                                                                <p className="program-scheme-content__transition">
+                                                                    {formatTransitionRest(entry.transitionRest)}
+                                                                </p>
+                                                            )
+                                                        }
                                                     </li>
                                                 );
                                             })
@@ -191,25 +266,10 @@ export default function ProgramSchemeContent({
                             }
 
                             {
-                                isAuto ? (
-                                    autoLines.map((line, lineIndex) => (
-                                        <p
-                                            key={line}
-                                            className={
-                                                lineIndex === 0
-                                                    ? "program-scheme-content__block-scheme"
-                                                    : "program-scheme-content__note"
-                                            }
-                                        >
-                                            {line}
-                                        </p>
-                                    ))
-                                ) : (
-                                    block.scheme && (
-                                        <p className="program-scheme-content__block-scheme">
-                                            {block.scheme}
-                                        </p>
-                                    )
+                                !isAuto && block.scheme && (
+                                    <p className="program-scheme-content__block-scheme">
+                                        {block.scheme}
+                                    </p>
                                 )
                             }
 

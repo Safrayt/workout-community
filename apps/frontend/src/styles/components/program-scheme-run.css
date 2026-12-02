@@ -127,6 +127,120 @@
     line-height: 1.2;
 }
 
+/* Дополнительный вес или помощь в этом подходе: сколько по плану и
+   сколько взяли на самом деле. */
+.program-scheme-run__weight-control {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+}
+
+.program-scheme-run__weight,
+.program-scheme-run__weight-add,
+.program-scheme-run__weight-kind,
+.program-scheme-run__weight-step {
+    min-height: 44px;
+    padding: var(--space-2) var(--space-4);
+
+    font: inherit;
+    color: var(--color-text);
+
+    background: var(--color-surface);
+    cursor: pointer;
+}
+
+.program-scheme-run__weight {
+    font-size: var(--font-size-lg);
+    font-weight: 700;
+
+    border: 2px solid var(--color-primary);
+    border-radius: 999px;
+}
+
+.program-scheme-run__weight-edit {
+    margin-left: var(--space-2);
+    color: var(--color-text-secondary);
+    font-weight: 400;
+}
+
+.program-scheme-run__weight-add {
+    font-size: var(--font-size-sm);
+    color: var(--color-primary-dark);
+
+    border: 1px dashed var(--color-primary);
+    border-radius: 999px;
+}
+
+.program-scheme-run__weight-planned {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+}
+
+.program-scheme-run__weight-editor {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    box-sizing: border-box;
+    width: 100%;
+    padding: var(--space-3);
+
+    text-align: center;
+
+    background: var(--color-background);
+    border-radius: var(--radius-md);
+}
+
+.program-scheme-run__weight-kinds,
+.program-scheme-run__weight-amount {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-end;
+    gap: var(--space-2);
+}
+
+/* «Без веса», «Доп. вес», «Помощь» — всегда в один ряд. */
+.program-scheme-run__weight-kinds {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+    max-width: 24rem;
+}
+
+.program-scheme-run__weight-kinds .program-scheme-run__weight-kind {
+    padding: var(--space-2) var(--space-1);
+    white-space: nowrap;
+}
+
+.program-scheme-run__weight-amount > span {
+    line-height: 44px;
+}
+
+.program-scheme-run__weight-amount .scheme-block__input {
+    font-size: var(--font-size-lg);
+    text-align: center;
+}
+
+.program-scheme-run__weight-kind,
+.program-scheme-run__weight-step {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+
+.program-scheme-run__weight-kind[aria-pressed="true"] {
+    font-weight: 700;
+    border: 2px solid var(--color-primary);
+}
+
+.program-scheme-run__weight-step {
+    min-width: 52px;
+    font-size: var(--font-size-xl);
+}
+
 .program-scheme-run__media {
     display: block;
     width: 100%;

@@ -160,11 +160,11 @@ export default function ProgramSchemeDetails() {
     // историческая версия или старый черновик могли такой остаться).
     const canRun =
         isAutoScheme(scheme) && getAutoSchemeProblems(scheme).length === 0;
-    const runPath = `${
+    const preparePath = `${
         isVersioned
             ? `/programs/${program.id}/versions/${version.id}/schemes/${scheme.id}`
             : `/programs/${program.id}/schemes/${scheme.id}`
-    }/run`;
+    }/prepare`;
 
     function handleDownload() {
         const nameById = new Map(
@@ -280,14 +280,14 @@ export default function ProgramSchemeDetails() {
                 canRun && (
                     user ? (
                         <div className="program-scheme-details__run">
-                            <Link to={runPath}>
-                                <Button>Начать выполнение схемы</Button>
+                            <Link to={preparePath}>
+                                <Button>Подготовить схему к прохождению</Button>
                             </Link>
 
                             <p className="program-scheme-details__run-hint">
-                                Таймеры отдыха, подсказка, какое упражнение
-                                дальше, и отметка результатов после каждого
-                                подхода.
+                                Настройте под себя упражнения, подходы и вес —
+                                и пройдите схему с таймерами отдыха и отметкой
+                                результатов.
                             </p>
                         </div>
                     ) : (

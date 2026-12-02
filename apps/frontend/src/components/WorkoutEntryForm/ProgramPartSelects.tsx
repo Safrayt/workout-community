@@ -3,7 +3,11 @@ import { useEffect, useState } from "react";
 import Select from "../ui/Select/Select";
 
 import { getProgramVersion } from "../../api/programs";
-import type { ProgramSection, ProgramStructure } from "../../types/program";
+import type {
+    ProgramScheme,
+    ProgramSection,
+    ProgramStructure,
+} from "../../types/program";
 
 /** Что меняется в записи при выборе раздела и схемы. */
 export type ProgramPartPatch = {
@@ -26,7 +30,12 @@ type ProgramPartSelectsProps = {
     legacySection: string;
     legacyScheme: string;
 
-    onChange: (patch: ProgramPartPatch) => void;
+    /** scheme — выбранная схема, если выбрана именно она. */
+    onChange: (patch: ProgramPartPatch, scheme?: ProgramScheme) => void;
+
+    /** Сообщает, какая схема программы сейчас выбрана (и когда она
+     *  загрузилась). */
+    onSelectedScheme?: (scheme: ProgramScheme | undefined) => void;
 };
 
 type LoadState =
@@ -60,6 +69,7 @@ export default function ProgramPartSelects({
     legacySection,
     legacyScheme,
     onChange,
+    onSelectedScheme,
 }: ProgramPartSelectsProps) {
     const [state, setState] = useState<LoadState>({ status: "loading" });
 
@@ -96,6 +106,20 @@ export default function ProgramPartSelects({
             cancelled = true;
         };
     }, [programId, versionId]);
+
+    const selectedScheme =
+        state.status === "ready" && schemeId
+            ? state.structure.sections
+                  .filter((section) => !sectionId || section.id === sectionId)
+                  .flatMap((section) => section.schemes)
+                  .find((scheme) => scheme.id === schemeId)
+            : undefined;
+
+    useEffect(() => {
+        onSelectedScheme?.(selectedScheme);
+        // onSelectedScheme — новая функция при каждой отрисовке формы.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedScheme]);
 
     const hasLegacyText =
         !sectionId && !schemeId && (legacySection || legacyScheme);
@@ -191,12 +215,15 @@ export default function ProgramPartSelects({
             return;
         }
 
-        onChange({
-            programSectionId: activeSection.id,
-            programSection: activeSection.name?.trim() ?? "",
-            programSchemeId: scheme.id,
-            programScheme: scheme.name.trim(),
-        });
+        onChange(
+            {
+                programSectionId: activeSection.id,
+                programSection: activeSection.name?.trim() ?? "",
+                programSchemeId: scheme.id,
+                programScheme: scheme.name.trim(),
+            },
+            scheme
+        );
     }
 
     return (

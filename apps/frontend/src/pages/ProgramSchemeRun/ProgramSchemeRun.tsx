@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+    Link,
+    useLocation,
+    useNavigate,
+    useParams,
+} from "react-router-dom";
 
 import Button from "../../components/ui/Button/Button";
 import ComplexRunResult from "../../components/ComplexRunResult/ComplexRunResult";
@@ -9,6 +14,7 @@ import "../../styles/components/program-scheme-run.css";
 import { useExercises } from "../../context/ExerciseContext";
 import { usePageMeta } from "../../hooks/usePageMeta";
 import { useProgramScheme } from "../../hooks/useProgramScheme";
+import { buildActualScheme } from "../../utils/actualScheme";
 import { useWakeLock } from "../../hooks/useWakeLock";
 import type { Complex } from "../../types/complex";
 import type { Exercise } from "../../types/exercise";
@@ -34,6 +40,9 @@ import {
     restRemainingSeconds,
     runStorageKey,
     setStepReps,
+    setStepWeight,
+    formatSignedWeight,
+    weightOf,
     setStepResult,
     startTimedWork,
     isTimedKind,
@@ -60,6 +69,16 @@ import {
     isAutoScheme,
 } from "../../utils/programAuto";
 import { renderRichText } from "../../utils/richText";
+import {
+    getSetupProblems,
+    isAdjustedScheme,
+    isStoredScheme,
+    readSavedProgramRun,
+    readSetup,
+    runnableScheme,
+} from "../../utils/schemeSetup";
+
+import WeightControl from "./WeightControl";
 import { playSignal, unlockSignal } from "../../utils/runSignal";
 
 /** Прибавка к отдыху по кнопке «+30 секунд». */
@@ -110,6 +129,24 @@ function useNow(active: boolean): number {
 
     return now;
 }
+
+/** Цель шага с весом: «10 повторений, +10 кг». */
+function describeStepGoal(step: RunStep, weight: number): string {
+    return [formatTarget(step.item.target), formatSignedWeight(weight)]
+        .filter(Boolean)
+        .join(", ");
+}
+
+/** Название упражнения и его вес — для списков EMOM. */
+function withWeight(name: string, weight: number): string {
+    return [name, formatSignedWeight(weight)].filter(Boolean).join(", ");
+}
+
+/** Вес упражнения в шаге с учётом того, что человек отметил. */
+type WeightOf = (step: RunStep, groupKey?: string) => number;
+
+/** Кнопка и правка веса упражнения в шаге. */
+type RenderWeight = (step: RunStep, groupKey?: string) => React.ReactNode;
 
 /** Где мы в схеме: комплекс · сет · подход. */
 function describePosition(step: RunStep): string {
@@ -179,7 +216,12 @@ function Stepper({
     );
 }
 
-type TogetherRows = { groupKey: string; name: string; value: number }[];
+type TogetherRows = {
+    groupKey: string;
+    name: string;
+    weight?: React.ReactNode;
+    value: number;
+}[];
 
 /**
  * Результат подхода: сколько повторений или секунд. У упражнения на
@@ -195,6 +237,7 @@ function ResultField({
     onRepsChange,
     togetherRows,
     onTogetherRepsChange,
+    weight,
 }: {
     step: RunStep;
     value: number;
@@ -204,8 +247,11 @@ function ResultField({
     onRepsChange: (value: number) => void;
 
     /** EMOM «все вместе»: повторения каждого упражнения интервала. */
-    togetherRows?: { groupKey: string; name: string; value: number }[];
+    togetherRows?: TogetherRows;
     onTogetherRepsChange?: (groupKey: string, value: number) => void;
+
+    /** Фактический вес подхода; у «все вместе» — в строках. */
+    weight?: React.ReactNode;
 }) {
     // У AMRAP и EMOM время известно (таймер) — спрашиваем только
     // повторения.
@@ -264,6 +310,8 @@ function ResultField({
                                     <p className="program-scheme-run__result-unit">
                                         {resultUnit("reps", row.value)}
                                     </p>
+
+                                    {row.weight}
                                 </div>
                             ))
                         }
@@ -294,6 +342,8 @@ function ResultField({
                     </>
                 )
             }
+
+            {weight}
         </div>
     );
 }
@@ -307,6 +357,8 @@ function IntroScreen({
     programTitle,
     steps,
     saved,
+    isAdjusted,
+    prepareTo,
     onStart,
     onResume,
 }: {
@@ -314,6 +366,10 @@ function IntroScreen({
     programTitle: string;
     steps: RunStep[];
     saved: RunState | null;
+    isAdjusted: boolean;
+
+    /** Страница настройки схемы; у комплексов её нет. */
+    prepareTo?: string;
     onStart: () => void;
     onResume: () => void;
 }) {
@@ -331,6 +387,15 @@ function IntroScreen({
                 включит таймер отдыха, а после каждого подхода вы отметите,
                 сколько сделали. Экран не будет гаснуть, пока вы тренируетесь.
             </p>
+
+            {
+                prepareTo && (
+                    <p className="program-scheme-run__hint">
+                        {isAdjusted ? "Схема с вашими изменениями. " : ""}
+                        <Link to={prepareTo}>Изменить настройки</Link>
+                    </p>
+                )
+            }
 
             <ul className="program-scheme-run__facts">
                 <li>Всего подходов: {steps.length}</li>
@@ -402,33 +467,22 @@ function IntroScreen({
 const PHOTO_SECONDS = 5;
 
 /**
- * Видео или фото упражнения. Если упражнений несколько (EMOM «все
- * вместе»), они сменяют друг друга по кругу: видео — когда доиграло,
- * фото — через PHOTO_SECONDS секунд. У одного упражнения видео
- * проигрывается по кругу, как и раньше.
+ * Фото упражнения. Если упражнений несколько (EMOM «все вместе»), фото
+ * сменяют друг друга по кругу через PHOTO_SECONDS секунд. Видео в
+ * помощнике не показывается.
  */
-function ExerciseMedia({ exercises }: { exercises: Exercise[] }) {
-    const withMedia = exercises.filter(
-        (exercise) => exercise.videoUrl || exercise.photoUrl
-    );
-    const several = withMedia.length > 1;
+function ExercisePhoto({ exercises }: { exercises: Exercise[] }) {
+    const withPhoto = exercises.filter((exercise) => exercise.photoUrl);
+    const several = withPhoto.length > 1;
 
     const [index, setIndex] = useState(0);
 
-    // Номер, на котором видео не загрузилось: ведём себя как с фото —
-    // показываем паузу и идём дальше.
-    const [failedIndex, setFailedIndex] = useState<number | null>(null);
-
-    const current = withMedia.length > 0
-        ? withMedia[index % withMedia.length]
+    const current = withPhoto.length > 0
+        ? withPhoto[index % withPhoto.length]
         : undefined;
 
-    const showsPhoto =
-        current !== undefined &&
-        (!current.videoUrl || failedIndex === index);
-
     useEffect(() => {
-        if (!several || !showsPhoto) {
+        if (!several) {
             return;
         }
 
@@ -438,7 +492,7 @@ function ExerciseMedia({ exercises }: { exercises: Exercise[] }) {
         );
 
         return () => window.clearTimeout(timer);
-    }, [several, showsPhoto, index]);
+    }, [several, index]);
 
     if (!current) {
         return null;
@@ -446,39 +500,11 @@ function ExerciseMedia({ exercises }: { exercises: Exercise[] }) {
 
     return (
         <>
-            {
-                current.videoUrl && failedIndex !== index ? (
-                    <video
-                        // key — при смене упражнения плеер создаётся заново.
-                        key={`${index}:${current.videoUrl}`}
-                        className="program-scheme-run__media"
-                        src={`${current.videoUrl}#t=0.1`}
-                        poster={current.photoUrl}
-                        autoPlay
-                        muted
-                        loop={!several}
-                        playsInline
-                        preload="auto"
-                        aria-label={`Видео: ${current.name}`}
-                        onEnded={
-                            several
-                                ? () => setIndex((value) => value + 1)
-                                : undefined
-                        }
-                        onError={
-                            several ? () => setFailedIndex(index) : undefined
-                        }
-                    />
-                ) : (
-                    current.photoUrl && (
-                        <img
-                            className="program-scheme-run__media"
-                            src={current.photoUrl}
-                            alt={current.name}
-                        />
-                    )
-                )
-            }
+            <img
+                className="program-scheme-run__media"
+                src={current.photoUrl}
+                alt={current.name}
+            />
 
             {
                 several && (
@@ -503,6 +529,8 @@ function WorkScreen({
     onEmomReps,
     onDone,
     emomEntries,
+    weightOf,
+    renderWeight,
 }: {
     step: RunStep;
     nextStep: RunStep | undefined;
@@ -518,6 +546,8 @@ function WorkScreen({
 
     /** Упражнения EMOM-сета для окошек повторений. */
     emomEntries: EmomPanelEntry[];
+    weightOf: WeightOf;
+    renderWeight: RenderWeight;
 }) {
     const position = describePosition(step);
     const isTimed = isTimedKind(step.targetKind);
@@ -543,7 +573,13 @@ function WorkScreen({
 
             <h1 className="program-scheme-run__exercise">{name}</h1>
 
-            <ExerciseMedia key={step.index} exercises={exercises} />
+            {
+                // Вес — выше фото: его нужно подготовить до подхода.
+                // У «все вместе» вес указан у каждого упражнения ниже.
+                !step.together && renderWeight(step)
+            }
+
+            <ExercisePhoto key={step.index} exercises={exercises} />
 
             {
                 isTimed && timerStarted ? (
@@ -676,6 +712,12 @@ function WorkScreen({
                                         <p className="program-scheme-run__result-unit">
                                             {resultUnit("reps", reps)}
                                         </p>
+
+                                        {
+                                            // «Все вместе»: вес у каждого свой.
+                                            step.together &&
+                                                renderWeight(step, emomEntry.groupKey)
+                                        }
                                     </div>
                                 );
                             })
@@ -717,7 +759,7 @@ function WorkScreen({
             <p className="program-scheme-run__next">
                 {
                     nextStep
-                        ? `Дальше: ${describeStepName(nextStep, nameOf)}, ${formatTarget(nextStep.item.target)}`
+                        ? `Дальше: ${describeStepName(nextStep, nameOf)}, ${describeStepGoal(nextStep, nextStep.together ? 0 : weightOf(nextStep))}`
                         : "Это последний подход"
                 }
             </p>
@@ -742,6 +784,8 @@ function RestScreen({
     onTogetherReps,
     onExtend,
     onNext,
+    weightOf,
+    renderWeight,
 }: {
     step: RunStep;
     nextStep: RunStep;
@@ -755,6 +799,8 @@ function RestScreen({
     onTogetherReps: (groupKey: string, value: number) => void;
     onExtend: () => void;
     onNext: () => void;
+    weightOf: WeightOf;
+    renderWeight: RenderWeight;
 }) {
     const hasTimer = state.restEndsAt !== undefined;
     const remaining = restRemainingSeconds(state, now);
@@ -805,6 +851,7 @@ function RestScreen({
                 onRepsChange={onReps}
                 togetherRows={togetherRows}
                 onTogetherRepsChange={onTogetherReps}
+                weight={!step.together && renderWeight(step)}
             />
 
             <div className="program-scheme-run__next-card">
@@ -814,7 +861,21 @@ function RestScreen({
                 </p>
                 <p className="program-scheme-run__next-meta">
                     {
-                        [describePosition(nextStep), formatTarget(nextStep.item.target)]
+                        [
+                            describePosition(nextStep),
+                            describeStepGoal(
+                                nextStep,
+                                nextStep.together ? 0 : weightOf(nextStep)
+                            ),
+                            ...(nextStep.together ?? []).map((entry) => {
+                                const weight = weightOf(nextStep, entry.groupKey);
+
+                                return (
+                                    weight !== 0 &&
+                                    withWeight(nameOf(entry.item), weight)
+                                );
+                            }),
+                        ]
                             .filter(Boolean)
                             .join(" · ")
                     }
@@ -868,10 +929,12 @@ function FinishScreen({
     onClose,
     extra,
     createEntryHint,
+    renderWeight,
 }: {
     steps: RunStep[];
     state: RunState;
     name: string;
+    renderWeight: RenderWeight;
 
     /** Блок под итогом тренировки (результат комплекса). */
     extra?: React.ReactNode;
@@ -881,7 +944,7 @@ function FinishScreen({
     togetherRows?: TogetherRows;
     onTogetherReps: (groupKey: string, value: number) => void;
 
-    /** Текст итога — он же попадёт в запись дневника. */
+    /** Текст итога тренировки. */
     description: string;
     backTo: string;
     onResult: (value: number) => void;
@@ -906,6 +969,7 @@ function FinishScreen({
                 onRepsChange={onReps}
                 togetherRows={togetherRows}
                 onTogetherRepsChange={onTogetherReps}
+                weight={!last.together && renderWeight(last)}
             />
 
             <h2 className="program-scheme-run__subtitle">Итог тренировки</h2>
@@ -972,6 +1036,9 @@ export function RunScreen({
     steps,
     backTo,
     complexDef,
+    keepsScheme = false,
+    isAdjusted = false,
+    prepareTo,
 }: {
     ids: RunIds;
     programTitle: string;
@@ -986,6 +1053,12 @@ export function RunScreen({
 
     /** Комплекс каталога, если проходится он, а не схема программы. */
     complexDef?: Complex;
+
+    /** Сохранять схему вместе с прохождением: человек мог настроить её
+     *  под себя, и продолжать нужно по той же. */
+    keepsScheme?: boolean;
+    isAdjusted?: boolean;
+    prepareTo?: string;
 }) {
     const isComplex = complexDef !== undefined;
 
@@ -1035,11 +1108,36 @@ export function RunScreen({
         return target.together?.map((entry) => ({
             groupKey: entry.groupKey,
             name: nameOf(entry.item),
+            weight: renderWeight(target, entry.groupKey),
             value:
                 state?.togetherReps?.[target.index]?.[entry.groupKey] ??
                 entry.reps,
         }));
     }
+
+    const currentWeight: WeightOf = (target, groupKey) =>
+        weightOf(state ?? {}, steps, target.index, groupKey);
+
+    const renderWeight: RenderWeight = (target, groupKey = target.groupKey) => {
+        const entry = target.together?.find(
+            (item) => item.groupKey === groupKey
+        );
+
+        return (
+            <WeightControl
+                // У другого подхода — своя кнопка, снова свёрнутая.
+                key={`${target.index}:${groupKey}`}
+                value={currentWeight(target, groupKey)}
+                planned={(entry ? entry.weight : target.weight) ?? 0}
+                exerciseName={nameOf((entry ?? target).item)}
+                onChange={(value) =>
+                    update((current) =>
+                        setStepWeight(current, steps, target.index, value, groupKey)
+                    )
+                }
+            />
+        );
+    };
 
     function nameOf(item: ProgramBlockItem): string {
         return item.kind === "exercise"
@@ -1095,6 +1193,12 @@ export function RunScreen({
         setState((current) => (current ? change(current) : current));
     }
 
+    function newRun(): RunState {
+        const run = createRun(ids, Date.now());
+
+        return keepsScheme ? { ...run, scheme } : run;
+    }
+
     function handleStart() {
         unlockSignal();
         clearSavedRun(ids);
@@ -1102,7 +1206,7 @@ export function RunScreen({
         signalledRef.current = "";
         setManualResult({});
         setResultError(null);
-        setState(createRun(ids, Date.now()));
+        setState(newRun());
     }
 
     function handleResume() {
@@ -1142,8 +1246,9 @@ export function RunScreen({
     }
 
     /**
-     * Переход к созданию записи в дневнике с готовым описанием и
-     * выбранными программой, разделом и схемой. Сохранённое прохождение
+     * Переход к созданию записи в дневнике с получившейся схемой и
+     * выбранными программой, разделом и схемой программы. Описание
+     * остаётся пустым — для впечатлений. Сохранённое прохождение
      * не стираем: если человек откажется заменять свой черновик записи,
      * итог можно будет открыть снова.
      */
@@ -1152,31 +1257,28 @@ export function RunScreen({
             return;
         }
 
-        const minutes = Math.max(
-            1,
-            Math.round((Date.now() - state.startedAt) / 60000)
-        );
-
+        const actual = buildActualScheme(scheme, state);
         const sectionLabel = sectionName?.trim();
         const schemeLabel = scheme.name.trim();
 
         const workoutPrefill: WorkoutEntryPrefill = {
             title: isComplex
                 ? programTitle
-                : [sectionLabel, schemeLabel].filter(Boolean).join(" — ") ||
-                  programTitle,
-            description: buildRunDescription({
-                programTitle,
-                isComplex,
-                sectionName,
-                schemeName: scheme.name,
-                steps,
-                results: state.results,
-                repsResults: state.repsResults,
-                togetherReps: state.togetherReps,
-                nameOf,
-                minutes,
-            }),
+                : // «Программа — раздел — схема»; раздела нет — без него.
+                  [programTitle, sectionLabel, schemeLabel]
+                      .filter(Boolean)
+                      .join(" — "),
+            // У комплекса каталога блоки без названия называем его
+            // именем: иначе в записи будет непонятно, что это.
+            scheme: isComplex
+                ? {
+                      ...actual,
+                      blocks: actual.blocks.map((block) => ({
+                          ...block,
+                          title: block.title.trim() || programTitle,
+                      })),
+                  }
+                : actual,
             // Комплекс каталога — не программа: к ней запись не привязываем.
             ...(isComplex
                 ? {}
@@ -1230,7 +1332,7 @@ export function RunScreen({
         signalledRef.current = "";
         setManualResult({});
         setResultError(null);
-        setState(createRun(ids, Date.now()));
+        setState(newRun());
     }
 
     if (!state || !step) {
@@ -1240,6 +1342,8 @@ export function RunScreen({
                 programTitle={isComplex ? "Комплекс" : programTitle}
                 steps={steps}
                 saved={saved}
+                isAdjusted={isAdjusted}
+                prepareTo={prepareTo}
                 onStart={handleStart}
                 onResume={handleResume}
             />
@@ -1250,19 +1354,22 @@ export function RunScreen({
     const doneSteps = state.stepIndex + (state.phase === "work" ? 0 : 1);
     const progress = Math.round((doneSteps / steps.length) * 100);
 
-    // Текст итога: показывается на экране завершения, попадает в запись
-    // дневника и (по галочке) дописывается в существующую запись.
+    // Текст итога на экране завершения. В запись дневника попадает не
+    // он, а получившаяся схема.
     const finishDescription =
         state.phase === "finished"
             ? buildRunDescription({
                   programTitle,
                   isComplex,
+                  isAdjusted,
                   sectionName,
                   schemeName: scheme.name,
                   steps,
                   results: state.results,
                   repsResults: state.repsResults,
                   togetherReps: state.togetherReps,
+                  weights: state.weights,
+                  togetherWeights: state.togetherWeights,
                   nameOf,
                   minutes: Math.max(
                       1,
@@ -1334,6 +1441,8 @@ export function RunScreen({
                             );
                         }}
                         emomEntries={emomPanel(steps, step)}
+                        weightOf={currentWeight}
+                        renderWeight={renderWeight}
                         onEmomReps={(groupKey, value) =>
                             update((current) =>
                                 setEmomReps(current, groupKey, value)
@@ -1352,6 +1461,8 @@ export function RunScreen({
             {
                 state.phase === "rest" && nextStep && (
                     <RestScreen
+                        weightOf={currentWeight}
+                        renderWeight={renderWeight}
                         step={step}
                         nextStep={nextStep}
                         name={describeStepName(step, nameOf)}
@@ -1394,6 +1505,7 @@ export function RunScreen({
             {
                 state.phase === "finished" && (
                     <FinishScreen
+                        renderWeight={renderWeight}
                         steps={steps}
                         state={state}
                         name={describeStepName(step, nameOf)}
@@ -1411,14 +1523,14 @@ export function RunScreen({
                                         complexDef.resultMetrics,
                                         computeRunTotals(steps, state, now)
                                     )}
-                                    description={finishDescription}
+                                    scheme={buildActualScheme(scheme, state)}
                                 />
                             ) : undefined
                         }
                         createEntryHint={
                             complexDef
-                                ? "Результат комплекса добавится к новой записи автоматически."
-                                : undefined
+                                ? "В новую запись попадёт получившаяся схема тренировки, а результат комплекса добавится к ней автоматически. Перед сохранением схему можно поправить."
+                                : "В запись попадут получившаяся схема тренировки и выбранная программа. Перед сохранением всё можно поправить."
                         }
                         onResult={(value) =>
                             update((current) =>
@@ -1462,6 +1574,7 @@ export function RunScreen({
 export default function ProgramSchemeRun() {
     const { id, versionId, schemeId } = useParams();
     const data = useProgramScheme(id, versionId, schemeId);
+    const location = useLocation();
 
     usePageMeta(
         data.status === "ready"
@@ -1469,13 +1582,47 @@ export default function ProgramSchemeRun() {
             : undefined
     );
 
-    const steps = useMemo(
-        () =>
-            data.status === "ready" && isAutoScheme(data.scheme)
-                ? buildRunSteps(data.scheme)
-                : [],
-        [data]
-    );
+    const programId = data.status === "ready" ? data.program.id : "";
+    const loadedVersionId = data.status === "ready" ? data.version.id : "";
+    const original = data.status === "ready" ? data.scheme : undefined;
+
+    // По какой схеме идти: начатое прохождение — по той, с которой его
+    // начали, новое — по настроенной под себя (utils/schemeSetup), иначе
+    // по схеме автора. Выбирается один раз после загрузки: пока идёт
+    // тренировка, схема под ногами не меняется.
+    const plan = useMemo(() => {
+        if (
+            !original ||
+            !isAutoScheme(original) ||
+            getAutoSchemeProblems(original).length > 0
+        ) {
+            return undefined;
+        }
+
+        const ids = {
+            programId,
+            versionId: loadedVersionId,
+            schemeId: original.id,
+        };
+        const passed = (location.state as { preparedScheme?: unknown } | null)
+            ?.preparedScheme;
+        const stored = readSetup(ids);
+        const scheme =
+            readSavedProgramRun(ids, original)?.scheme ??
+            (isStoredScheme(passed, original.id)
+                ? passed
+                : stored && runnableScheme(stored)) ??
+            original;
+        const isReady =
+            scheme === original || getSetupProblems(scheme).length === 0;
+
+        return {
+            scheme,
+            steps: isReady ? buildRunSteps(scheme) : [],
+            isAdjusted: isAdjustedScheme(scheme, original),
+            isReady,
+        };
+    }, [programId, loadedVersionId, original, location.state]);
 
     if (data.status === "loading") {
         return <p className="program-scheme-run__message">Загрузка…</p>;
@@ -1497,9 +1644,9 @@ export default function ProgramSchemeRun() {
         );
     }
 
-    const { program, version, section, scheme } = data;
+    const { program, version, section } = data;
 
-    if (!isAutoScheme(scheme) || getAutoSchemeProblems(scheme).length > 0) {
+    if (!plan) {
         return (
             <div className="program-scheme-run__message">
                 <p>
@@ -1510,6 +1657,17 @@ export default function ProgramSchemeRun() {
             </div>
         );
     }
+
+    if (!plan.isReady) {
+        return (
+            <div className="program-scheme-run__message">
+                <p>Настройка схемы не закончена.</p>
+                <Link to={`${schemePath}/prepare`}>← Закончить настройку</Link>
+            </div>
+        );
+    }
+
+    const { scheme, steps, isAdjusted } = plan;
 
     return (
         <div className="program-scheme-run">
@@ -1527,6 +1685,9 @@ export default function ProgramSchemeRun() {
                 scheme={scheme}
                 steps={steps}
                 backTo={schemePath}
+                keepsScheme
+                isAdjusted={isAdjusted}
+                prepareTo={`${schemePath}/prepare`}
             />
         </div>
     );

@@ -97,7 +97,7 @@
     color: var(--color-text-secondary);
 }
 
-/* Кнопка «Начать выполнение схемы» автоматической схемы. */
+/* Кнопка «Подготовить схему к прохождению» автоматической схемы. */
 .program-scheme-details__run {
     display: flex;
     flex-direction: column;

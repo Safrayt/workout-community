@@ -12,7 +12,11 @@ import {
     type ApiPersonalTag,
     type ApiWorkoutEntry,
 } from "./mappers/diary";
+import { mapSchemeToApi } from "./mappers/program";
 
+import { appendSchemes } from "../utils/diaryScheme";
+
+import type { ProgramScheme } from "../types/program";
 import type { WorkoutEntry } from "../types/workoutEntry";
 import type { NewWorkoutEntry } from "../types/newWorkoutEntry";
 import type { DiaryNote } from "../types/diaryNote";
@@ -83,21 +87,23 @@ export async function getWorkoutEntry(id: string): Promise<WorkoutEntry> {
 }
 
 /**
- * Дописывает текст в конец описания записи, ничего больше в ней не
+ * Дописывает комплексы в конец схемы записи, ничего больше в ней не
  * меняя: перед этим читает запись заново (чтобы не затереть правки,
- * сделанные на другом устройстве) и отправляет только поле описания
- * (сервер обновляет лишь переданные поля).
+ * сделанные на другом устройстве) и отправляет только поле схемы
+ * (сервер обновляет лишь переданные поля). title — название для
+ * добавляемых комплексов без своего.
  */
-export async function appendToWorkoutEntryDescription(
+export async function appendToWorkoutEntryScheme(
     id: string,
-    text: string
+    addition: ProgramScheme,
+    title: string
 ): Promise<void> {
     const current = await getWorkoutEntry(id);
-    const base = (current.description ?? "").trimEnd();
+    const scheme = appendSchemes(current.scheme, addition, title);
 
     await apiFetch(`/diary/entries/${id}`, {
         method: "PUT",
-        body: { description: base ? `${base}\n\n${text}` : text },
+        body: { scheme: mapSchemeToApi(scheme) },
     });
 }
 

@@ -196,6 +196,56 @@ class ProgramItemTarget(SQLModel):
         return _drop_defaults(handler(self), {"with_reps": False, "reps": None})
 
 
+class ProgramWeightKind(str, enum.Enum):
+    # Дополнительный вес (жилет, пояс с блином).
+    added = "added"
+    # Помощь (например, резинка) — вес указывается примерно.
+    assist = "assist"
+
+
+MAX_WEIGHT_KG = 500
+
+
+class ProgramSetRow(SQLModel):
+    """
+    Строка подходов упражнения: count одинаковых подходов со своей целью,
+    весом и отдыхом. rest — пауза после подхода строки. После последнего
+    подхода упражнения (в суперсете и круге — всей группы) вместо неё
+    действует ProgramBlockExercise.rest_after, а если он не задан — rest
+    последней строки.
+    В суперсете и круге подход с номером N каждого упражнения образует
+    круг N. Черновик может быть заполнен не полностью — полноту проверяет
+    _set_rows_problems при публикации.
+    """
+
+    count: int = Field(ge=1, le=MAX_ROUNDS)
+    target: Optional[ProgramItemTarget] = None
+    # Не задано — без веса.
+    weight_kind: Optional[ProgramWeightKind] = None
+    weight_kg: Optional[float] = Field(default=None, gt=0, le=MAX_WEIGHT_KG)
+    # Секунды; 0 — без отдыха.
+    rest: Optional[int] = Field(default=None, ge=0, le=MAX_REST_SECONDS)
+
+    @model_validator(mode="after")
+    def _weight_needs_kind(self) -> "ProgramSetRow":
+        if self.weight_kind is None:
+            self.weight_kg = None
+
+        return self
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        return _drop_defaults(
+            handler(self),
+            {
+                "target": None,
+                "weight_kind": None,
+                "weight_kg": None,
+                "rest": None,
+            },
+        )
+
+
 class ProgramBlockExercise(SQLModel):
     """
     Одно упражнение блока: либо из базы упражнений (exercise_id — на
@@ -223,13 +273,35 @@ class ProgramBlockExercise(SQLModel):
     # остальных упражнений сета не учитывается). Только для порядка
     # «по очереди» при нескольких сетах.
     rounds: Optional[int] = Field(default=None, ge=1, le=MAX_ROUNDS)
+    # Строки подходов — новый формат. Если они есть, target и rounds выше
+    # (и числа повторов и отдыха у блока) не используются.
+    rows: List[ProgramSetRow] = []
+    # Пауза перед следующим упражнением, секунды (только новый формат). В
+    # суперсете и круге задаётся у последнего упражнения группы.
+    rest_after: Optional[int] = Field(default=None, ge=0, le=MAX_REST_SECONDS)
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler):
         return _drop_defaults(
             handler(self),
-            {"target": None, "group_with_previous": False, "rounds": None},
+            {
+                "target": None,
+                "group_with_previous": False,
+                "rounds": None,
+                "rows": [],
+                "rest_after": None,
+            },
         )
+
+    @field_validator("rows")
+    @classmethod
+    def _check_sets_total(cls, value: List[ProgramSetRow]):
+        if sum(row.count for row in value) > MAX_ROUNDS:
+            raise ValueError(
+                f"У упражнения не может быть больше {MAX_ROUNDS} подходов"
+            )
+
+        return value
 
     @field_validator("exercise_id", "text", "load")
     @classmethod
@@ -419,6 +491,124 @@ def empty_structure() -> dict:
     return ProgramStructure().model_dump(mode="json")
 
 
+def _set_rows_problems(block: dict, items: List[dict], where: str) -> List[str]:
+    """
+    Чего не хватает блоку нового формата (у упражнений строки подходов).
+    Те же правила, что в getSetRowsProblems (utils/schemeRows.ts).
+    """
+    rows_by_item = [item.get("rows") or [] for item in items]
+
+    if not all(rows_by_item):
+        return [f"{where}: добавьте строки подходов каждому упражнению"]
+
+    problems: List[str] = []
+    all_rows = [row for rows in rows_by_item for row in rows]
+
+    if any(not row.get("target") for row in all_rows):
+        problems.append(
+            f"{where}: в каждой строке подходов укажите повторения, время "
+            "или максимум"
+        )
+
+    if any(
+        (row.get("target") or {}).get("with_reps")
+        and not (row.get("target") or {}).get("reps")
+        for row in all_rows
+    ):
+        problems.append(
+            f"{where}: у подходов с подсчётом повторений укажите их "
+            "ориентировочное число"
+        )
+
+    if any(
+        row.get("weight_kind") and not row.get("weight_kg") for row in all_rows
+    ):
+        problems.append(f"{where}: укажите вес в килограммах")
+
+    # AMRAP и EMOM выбираются для всего упражнения.
+    kinds_by_item = [
+        {(row.get("target") or {}).get("kind") for row in rows}
+        for rows in rows_by_item
+    ]
+
+    if any(
+        len(kinds) > 1 and kinds & {"amrap", "emom"} for kinds in kinds_by_item
+    ):
+        problems.append(
+            f"{where}: AMRAP и EMOM нельзя смешивать с другими подходами "
+            "одного упражнения"
+        )
+
+    groups: List[List[int]] = []
+
+    for index, item in enumerate(items):
+        if index == 0 or not item.get("group_with_previous"):
+            groups.append([])
+
+        groups[-1].append(index)
+
+    missing_rest = False
+    missing_transition = False
+
+    for group in groups:
+        totals = {
+            sum(row.get("count") or 0 for row in rows_by_item[index])
+            for index in group
+        }
+
+        if len(totals) > 1:
+            problems.append(
+                f"{where}: у упражнений суперсета или круга должно быть "
+                "равное число подходов"
+            )
+
+        # EMOM «все вместе»: интервал общий, поэтому паузы берутся только
+        # у последнего упражнения группы.
+        together = (
+            block.get("emom_together")
+            and len(group) > 1
+            and all(kinds_by_item[index] == {"emom"} for index in group)
+        )
+
+        for index in group[-1:] if together else group:
+            rows = rows_by_item[index]
+            is_last = index == group[-1]
+            rest_after = items[index].get("rest_after")
+
+            if kinds_by_item[index] == {"emom"}:
+                # Отдых входит в интервал, поэтому пауза в строке не
+                # обязательна (она есть у схем, переведённых из старого
+                # формата).
+                missing_transition = missing_transition or (
+                    is_last and rest_after is None
+                )
+                continue
+
+            for row_index, row in enumerate(rows):
+                if row.get("rest") is not None:
+                    continue
+
+                # Строка из одного подхода в самом конце: вместо её паузы
+                # действует пауза перед следующим упражнением.
+                replaced = (
+                    is_last
+                    and rest_after is not None
+                    and row_index == len(rows) - 1
+                    and row.get("count") == 1
+                )
+                missing_rest = missing_rest or not replaced
+
+    if missing_rest:
+        problems.append(f"{where}: укажите отдых между подходами (можно 0)")
+
+    if missing_transition:
+        problems.append(
+            f"{where}: укажите отдых перед следующим упражнением (можно 0)"
+        )
+
+    return problems
+
+
 def auto_scheme_problems(structure: Optional[dict]) -> List[str]:
     """
     Что не заполнено в автоматических схемах структуры (сырой JSON).
@@ -457,6 +647,14 @@ def auto_scheme_problems(structure: Optional[dict]) -> List[str]:
 
                 if not items:
                     problems.append(f"{where}: нет упражнений")
+                    continue
+
+                if any((item or {}).get("rows") for item in items):
+                    problems.extend(
+                        _set_rows_problems(
+                            block, [item or {} for item in items], where
+                        )
+                    )
                     continue
 
                 if any(not (item or {}).get("target") for item in items):

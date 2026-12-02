@@ -1,4 +1,5 @@
 import type {
+    ProgramBlock,
     ProgramBlockItem,
     ProgramScheme,
     ProgramTargetKind,
@@ -13,6 +14,7 @@ import {
     roundsAreCircles,
 } from "./programAuto";
 import { pluralizeRu } from "./pluralize";
+import { formatSignedWeight, hasSetRows, signedWeight } from "./schemeRows";
 
 /**
  * Прохождение автоматической схемы: из схемы строится последовательность
@@ -58,6 +60,10 @@ export type RunStep = {
     trackReps: boolean;
     targetReps: number;
 
+    /** Вес по плану (см. signedWeight); нет — без веса. У «все вместе»
+     *  вес у каждого упражнения свой (together). */
+    weight?: number;
+
     /** Ключ упражнения в комплексе — один и тот же во всех подходах. */
     groupKey: string;
 
@@ -78,6 +84,8 @@ export type RunTogetherEntry = {
 
     /** Ориентир автора для числа повторений. */
     reps: number;
+
+    weight?: number;
 };
 
 type SetRun = { setIndex: number; round: number };
@@ -93,11 +101,116 @@ export function isRepsOnlyTimedKind(kind: ProgramTargetKind): boolean {
     return kind === "amrap" || kind === "emom";
 }
 
+/**
+ * Шаги блока нового формата. Группы идут по очереди; внутри суперсета и
+ * круга — подход номер N каждого упражнения, затем N + 1. Пауза после
+ * шага берётся из его строки, а после последнего подхода группы — это
+ * пауза перед следующим упражнением. step.item.target — цель строки.
+ */
+function appendRowSteps(
+    steps: RunStep[],
+    block: ProgramBlock,
+    blockIndex: number,
+    blocksCount: number
+): void {
+    const groups = getBlockSets(block);
+    const showSet = hasSupersets(block);
+
+    groups.forEach((group, groupIndex) => {
+        const sets = group.map((item) =>
+            (item.rows ?? []).flatMap((row) =>
+                Array.from({ length: row.count }, () => row)
+            )
+        );
+        const rounds = Math.max(...sets.map((list) => list.length));
+        const together = isEmomTogetherSet(block, group);
+        const lastItem = group[group.length - 1];
+
+        for (let round = 0; round < rounds; round += 1) {
+            // У незаполненного черновика подходов может быть не поровну.
+            const present = group.flatMap((item, itemIndex) => {
+                const row = sets[itemIndex][round];
+
+                return row ? [{ item, itemIndex, row }] : [];
+            });
+            const withTarget = present.map((entry) => ({
+                ...entry,
+                item: { ...entry.item, target: entry.row.target },
+            }));
+
+            (together ? withTarget.slice(0, 1) : withTarget).forEach(
+                ({ item, itemIndex, row }, position) => {
+                    const closesRound =
+                        together || position === present.length - 1;
+                    const closesGroup = closesRound && round === rounds - 1;
+                    // Интервал «все вместе» общий: паузы — у последнего
+                    // упражнения.
+                    const restRow = together
+                        ? present[present.length - 1].row
+                        : row;
+
+                    steps.push({
+                        index: steps.length,
+                        blockIndex,
+                        blocksCount,
+                        blockTitle: block.title,
+                        setNumber: groupIndex + 1,
+                        setsCount: groups.length,
+                        showSet,
+                        round: round + 1,
+                        rounds,
+                        roundsAreCircles: group.length > 1,
+                        item,
+                        targetKind: row.target?.kind ?? "reps",
+                        targetValue: row.target?.value ?? 0,
+                        trackReps:
+                            row.target?.kind === "amrap" ||
+                            row.target?.kind === "emom" ||
+                            (row.target?.kind === "seconds" &&
+                                row.target.withReps === true),
+                        targetReps: row.target?.reps ?? 0,
+                        weight: together
+                            ? undefined
+                            : signedWeight(row) || undefined,
+                        groupKey: `${blockIndex}:${groupIndex}:${itemIndex}`,
+                        ...(together
+                            ? {
+                                  together: withTarget.map((entry) => ({
+                                      item: entry.item,
+                                      groupKey: `${blockIndex}:${groupIndex}:${entry.itemIndex}`,
+                                      reps: entry.row.target?.reps ?? 0,
+                                      weight:
+                                          signedWeight(entry.row) || undefined,
+                                  })),
+                              }
+                            : {}),
+                        restAfter: closesGroup
+                            ? lastItem.restAfter ?? restRow.rest ?? 0
+                            : restRow.rest ?? 0,
+                        restKind: !closesRound
+                            ? "within-set"
+                            : !closesGroup
+                              ? "between-rounds"
+                              : groupIndex < groups.length - 1
+                                ? "between-sets"
+                                : "between-blocks",
+                    });
+                }
+            );
+        }
+    });
+}
+
 export function buildRunSteps(scheme: ProgramScheme): RunStep[] {
     const steps: RunStep[] = [];
     const blocks = scheme.blocks.filter((block) => block.items.length > 0);
 
     blocks.forEach((block, blockIndex) => {
+        if (hasSetRows(block)) {
+            appendRowSteps(steps, block, blockIndex, blocks.length);
+            return;
+        }
+
         const sets = getBlockSets(block);
         const rounds = getSetRounds(block).map((count) => count ?? 1);
         const interleaved = block.order === "interleaved" && sets.length > 1;
@@ -249,11 +362,102 @@ export type RunState = RunIds & {
      *  интервале — индекс шага → ключ упражнения → повторения. */
     togetherReps?: Record<number, Record<string, number>>;
 
+    /** Фактический вес там, где человек его поменял: индекс шага → вес
+     *  (см. weightOf). */
+    weights?: Record<number, number>;
+
+    /** То же для EMOM «все вместе»: индекс шага → ключ упражнения →
+     *  вес. */
+    togetherWeights?: Record<number, Record<string, number>>;
+
     /** Когда сделан последний шаг (для общего времени прохождения). */
     finishedAt?: number;
+
+    /** Схема, по которой идёт прохождение схемы программы: человек мог
+     *  настроить её под себя (см. utils/schemeSetup). */
+    scheme?: ProgramScheme;
 };
 
 export const MAX_RESULT = 9999;
+
+// Должно совпадать с MAX_WEIGHT_KG в app/models_program.py.
+export const MAX_WEIGHT_KG = 500;
+
+export { formatSignedWeight };
+
+type ActualWeights = Pick<RunState, "weights" | "togetherWeights">;
+
+/** Вес упражнения в шаге по плану; undefined — в шаге его нет. */
+function plannedWeightOf(
+    step: RunStep,
+    groupKey: string
+): number | undefined {
+    if (step.together) {
+        const entry = step.together.find((item) => item.groupKey === groupKey);
+
+        return entry ? entry.weight ?? 0 : undefined;
+    }
+
+    return step.groupKey === groupKey ? step.weight ?? 0 : undefined;
+}
+
+/**
+ * Вес упражнения в шаге: отмеченный человеком; а если здесь он ничего
+ * не менял — тот, что отметил раньше в подходе этого упражнения с таким
+ * же весом по плану; иначе вес по плану. Так новый вес переходит на
+ * следующие такие же подходы, а «лесенка» из разных весов остаётся.
+ */
+export function weightOf(
+    actual: ActualWeights,
+    steps: RunStep[],
+    stepIndex: number,
+    groupKey = steps[stepIndex].groupKey
+): number {
+    const planned = plannedWeightOf(steps[stepIndex], groupKey) ?? 0;
+
+    for (let index = stepIndex; index >= 0; index -= 1) {
+        if (plannedWeightOf(steps[index], groupKey) !== planned) {
+            continue;
+        }
+
+        const marked = steps[index].together
+            ? actual.togetherWeights?.[index]?.[groupKey]
+            : actual.weights?.[index];
+
+        if (typeof marked === "number") {
+            return marked;
+        }
+    }
+
+    return planned;
+}
+
+/** Отметить фактический вес подхода. */
+export function setStepWeight(
+    state: RunState,
+    steps: RunStep[],
+    stepIndex: number,
+    value: number,
+    groupKey = steps[stepIndex].groupKey
+): RunState {
+    const safe = Math.min(
+        MAX_WEIGHT_KG,
+        Math.max(-MAX_WEIGHT_KG, Number.isFinite(value) ? value : 0)
+    );
+
+    return steps[stepIndex].together
+        ? {
+              ...state,
+              togetherWeights: {
+                  ...state.togetherWeights,
+                  [stepIndex]: {
+                      ...state.togetherWeights?.[stepIndex],
+                      [groupKey]: safe,
+                  },
+              },
+          }
+        : { ...state, weights: { ...state.weights, [stepIndex]: safe } };
+}
 
 export function runStorageKey(ids: RunIds): string {
     return `swo:program-run:${ids.programId}:${ids.versionId}:${ids.schemeId}`;
@@ -324,6 +528,15 @@ export function parseRunState(
             typeof state.togetherReps === "object" &&
             state.togetherReps !== null
                 ? state.togetherReps
+                : {},
+        weights:
+            typeof state.weights === "object" && state.weights !== null
+                ? state.weights
+                : {},
+        togetherWeights:
+            typeof state.togetherWeights === "object" &&
+            state.togetherWeights !== null
+                ? state.togetherWeights
                 : {},
     };
 }
@@ -740,6 +953,54 @@ export type RunSummaryBlock = {
     sets: RunSummarySet[];
 };
 
+/** «10, 10, 8 повторений» — результаты подходов с одним весом. */
+function describeValues(
+    step: RunStep,
+    values: number[],
+    reps: number[]
+): string {
+    // EMOM: главное — повторения по подходам, «10, 8, 5 повторений
+    // (EMOM, 40 секунд)»; секунды у всех подходов одинаковые.
+    if (step.targetKind === "emom") {
+        return `${reps.join(", ")} ${resultUnit("reps", reps[reps.length - 1])} (EMOM, ${formatDuration(step.targetValue)})`;
+    }
+
+    // У упражнения на время с подсчётом повторений — и секунды, и
+    // повторения: «30, 30 секунд (повторений: 12, 10)».
+    const repsNote = step.trackReps ? ` (повторений: ${reps.join(", ")})` : "";
+
+    return `${values.join(", ")} ${resultUnit(step.targetKind, values[values.length - 1])}${repsNote}`;
+}
+
+/** Подходы подряд с одним весом объединяются: «10, 10 повторений,
+ *  +10 кг; 8 повторений, без веса». */
+function describeResults(
+    step: RunStep,
+    values: number[],
+    reps: number[],
+    weights: string[]
+): string {
+    if (weights.every((weight) => !weight)) {
+        return describeValues(step, values, reps);
+    }
+
+    const parts: string[] = [];
+    let start = 0;
+
+    for (let end = 1; end <= values.length; end += 1) {
+        if (end < values.length && weights[end] === weights[start]) {
+            continue;
+        }
+
+        parts.push(
+            `${describeValues(step, values.slice(start, end), reps.slice(start, end))}, ${weights[start] || "без веса"}`
+        );
+        start = end;
+    }
+
+    return parts.join("; ");
+}
+
 /**
  * Что человек сделал, по комплексам, сетам и упражнениям. Подходы
  * одного упражнения сводятся в одну запись («10, 10, 8 повторений»),
@@ -750,7 +1011,8 @@ export function buildRunSummaryBlocks(
     results: Record<number, number>,
     nameOf: (item: ProgramBlockItem) => string,
     repsResults: Record<number, number> = {},
-    togetherReps: Record<number, Record<string, number>> = {}
+    togetherReps: Record<number, Record<string, number>> = {},
+    actual: ActualWeights = {}
 ): RunSummaryBlock[] {
     const groups = new Map<
         string,
@@ -759,6 +1021,7 @@ export function buildRunSummaryBlocks(
             item: ProgramBlockItem;
             values: number[];
             reps: number[];
+            weights: string[];
         }
     >();
 
@@ -776,27 +1039,35 @@ export function buildRunSummaryBlocks(
                   groupKey: entry.groupKey,
                   item: entry.item,
                   reps: togetherReps[step.index]?.[entry.groupKey] ?? entry.reps,
+                  weight: formatSignedWeight(
+                      weightOf(actual, steps, step.index, entry.groupKey)
+                  ),
               }))
             : [
                   {
                       groupKey: step.groupKey,
                       item: step.item,
                       reps: repsResults[step.index] ?? step.targetReps,
+                      weight: formatSignedWeight(
+                          weightOf(actual, steps, step.index)
+                      ),
                   },
               ];
 
-        entries.forEach(({ groupKey, item, reps }) => {
+        entries.forEach(({ groupKey, item, reps, weight }) => {
             const group = groups.get(groupKey);
 
             if (group) {
                 group.values.push(value);
                 group.reps.push(reps);
+                group.weights.push(weight);
             } else {
                 groups.set(groupKey, {
                     step,
                     item,
                     values: [value],
                     reps: [reps],
+                    weights: [weight],
                 });
             }
         });
@@ -804,7 +1075,7 @@ export function buildRunSummaryBlocks(
 
     const blocks: RunSummaryBlock[] = [];
 
-    groups.forEach(({ step, item, values, reps }) => {
+    groups.forEach(({ step, item, values, reps, weights }) => {
         let block = blocks.find((item) => item.blockIndex === step.blockIndex);
 
         if (!block) {
@@ -830,22 +1101,9 @@ export function buildRunSummaryBlocks(
             block.sets.push(set);
         }
 
-        const last = values[values.length - 1];
-
-        // У упражнения на время с подсчётом повторений — и секунды, и
-        // повторения: «30, 30 секунд (повторений: 12, 10)».
-        const repsNote = step.trackReps
-            ? ` (повторений: ${reps.join(", ")})`
-            : "";
-
-        // EMOM: главное — повторения по подходам, «10, 8, 5 повторений
-        // (EMOM, 40 секунд)»; секунды у всех подходов одинаковые.
         set.entries.push({
             name: nameOf(item),
-            results:
-                step.targetKind === "emom"
-                    ? `${reps.join(", ")} ${resultUnit("reps", reps[reps.length - 1])} (EMOM, ${formatDuration(step.targetValue)})`
-                    : `${values.join(", ")} ${resultUnit(step.targetKind, last)}${repsNote}`,
+            results: describeResults(step, values, reps, weights),
         });
     });
 
@@ -876,6 +1134,9 @@ export type RunDescriptionInput = {
     isComplex?: boolean;
     sectionName?: string;
     schemeName: string;
+
+    /** Человек изменил схему под себя перед прохождением. */
+    isAdjusted?: boolean;
     steps: RunStep[];
     results: Record<number, number>;
 
@@ -884,6 +1145,10 @@ export type RunDescriptionInput = {
 
     /** EMOM «все вместе» (см. RunState.togetherReps). */
     togetherReps?: Record<number, Record<string, number>>;
+
+    /** Фактический вес (см. RunState.weights и togetherWeights). */
+    weights?: RunState["weights"];
+    togetherWeights?: RunState["togetherWeights"];
     nameOf: (item: ProgramBlockItem) => string;
 
     /** Сколько минут длилась тренировка. */
@@ -924,13 +1189,15 @@ export function buildRunDescription(input: RunDescriptionInput): string {
     ]
         .filter(Boolean)
         .join(", ");
+    const changes = input.isAdjusted ? " (с моими изменениями)" : "";
 
     const blocks = buildRunSummaryBlocks(
         input.steps,
         input.results,
         input.nameOf,
         input.repsResults,
-        input.togetherReps
+        input.togetherReps,
+        { weights: input.weights, togetherWeights: input.togetherWeights }
     );
 
     const body = blocks
@@ -959,7 +1226,7 @@ export function buildRunDescription(input: RunDescriptionInput): string {
         .join("\n\n");
 
     return [
-        `${where}.`,
+        `${where}${changes}.`,
         body,
         `Время тренировки: около ${input.minutes} мин.`,
     ]

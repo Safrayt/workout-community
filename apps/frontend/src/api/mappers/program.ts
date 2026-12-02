@@ -9,6 +9,7 @@ import type {
     ProgramScheme,
     ProgramSchemeMode,
     ProgramSection,
+    ProgramSetRow,
     ProgramStructure,
     ProgramVersion,
     ProgramVersionSummary,
@@ -32,6 +33,14 @@ export type ApiProgramItemTarget = {
     reps?: number | null;
 };
 
+export type ApiProgramSetRow = {
+    count: number;
+    target?: ApiProgramItemTarget | null;
+    weight_kind?: "added" | "assist" | null;
+    weight_kg?: number | null;
+    rest?: number | null;
+};
+
 export type ApiProgramBlockItem = {
     exercise_id: string | null;
     text: string | null;
@@ -39,6 +48,8 @@ export type ApiProgramBlockItem = {
     target?: ApiProgramItemTarget | null;
     group_with_previous?: boolean;
     rounds?: number | null;
+    rows?: ApiProgramSetRow[];
+    rest_after?: number | null;
 };
 
 export type ApiProgramBlock = {
@@ -109,7 +120,9 @@ function mapTargetToApi(
 ): ApiProgramItemTarget | null {
     // Пока автор не ввёл число, цели нет: сервер не принимает «пустую»
     // цель, а в черновике она может быть не заполнена.
-    if (!target || !target.value || target.value <= 0) {
+    // Ноль бывает только в схеме записи дневника (подход не получился);
+    // в схемах программ конструктор его не даёт.
+    if (!target || target.value === undefined || target.value < 0) {
         return null;
     }
 
@@ -124,7 +137,33 @@ function mapTargetToApi(
         kind: target.kind,
         value: target.value,
         with_reps: withReps,
-        reps: withReps && target.reps && target.reps > 0 ? target.reps : null,
+        reps:
+            withReps && target.reps !== undefined && target.reps >= 0
+                ? target.reps
+                : null,
+    };
+}
+
+function mapApiRowToRow(row: ApiProgramSetRow): ProgramSetRow {
+    return {
+        count: row.count,
+        target: mapApiTargetToTarget(row.target),
+        weightKind: row.weight_kind ?? undefined,
+        weightKg: row.weight_kg ?? undefined,
+        rest: row.rest ?? undefined,
+    };
+}
+
+function mapRowToApi(row: ProgramSetRow): ApiProgramSetRow {
+    return {
+        count: row.count,
+        target: mapTargetToApi(row.target),
+        weight_kind: row.weightKind ?? null,
+        weight_kg:
+            row.weightKind && row.weightKg && row.weightKg > 0
+                ? row.weightKg
+                : null,
+        rest: row.rest ?? null,
     };
 }
 
@@ -143,6 +182,8 @@ function mapApiItemsToItems(block: ApiProgramBlock): ProgramBlockItem[] {
             target: mapApiTargetToTarget(item.target),
             groupWithPrevious: item.group_with_previous || undefined,
             rounds: item.rounds ?? undefined,
+            rows: item.rows?.length ? item.rows.map(mapApiRowToRow) : undefined,
+            restAfter: item.rest_after ?? undefined,
         };
 
         if (item.exercise_id) {
@@ -171,6 +212,8 @@ function mapItemsToApiItems(items: ProgramBlockItem[]): ApiProgramBlockItem[] {
             target: mapTargetToApi(item.target),
             group_with_previous: item.groupWithPrevious ?? false,
             rounds: item.rounds ?? null,
+            rows: item.rows?.map(mapRowToApi) ?? [],
+            rest_after: item.restAfter ?? null,
         };
 
         if (item.kind === "exercise") {

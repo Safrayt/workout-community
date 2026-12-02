@@ -19,6 +19,10 @@ import {
     getTodayDateString,
 } from "../utils/today";
 
+import {
+    getDiarySchemeProblems,
+} from "../utils/diaryScheme";
+
 export function validateWorkoutEntry(
     entry: NewWorkoutEntry
 ): ValidationResult {
@@ -65,6 +69,13 @@ export function validateWorkoutEntry(
         errors.push({
             field: "photos",
             message: `Можно загрузить не более ${MAX_WORKOUT_ENTRY_PHOTOS} фотографий.`,
+        });
+    }
+
+    if (getDiarySchemeProblems(entry.scheme).length > 0) {
+        errors.push({
+            field: "scheme",
+            message: "Заполните схему тренировки или уберите её.",
         });
     }
 

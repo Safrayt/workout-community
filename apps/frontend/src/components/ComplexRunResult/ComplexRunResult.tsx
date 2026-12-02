@@ -6,12 +6,14 @@ import Input from "../ui/Input/Input";
 
 import DurationInput from "../DurationInput/DurationInput";
 
-import { appendToWorkoutEntryDescription } from "../../api/diary";
+import { appendToWorkoutEntryScheme } from "../../api/diary";
+import { ApiError } from "../../api/errors";
 import { useComplexes } from "../../context/ComplexContext";
 import { useCurrentUser } from "../../context/CurrentUserContext";
 import { useWorkoutDiary } from "../../context/WorkoutDiaryContext";
 import { metricLabels } from "../../constants/complexTypes";
 import type { Complex } from "../../types/complex";
+import type { ProgramScheme } from "../../types/program";
 import {
     formatRunDuration,
     pickManualFields,
@@ -36,8 +38,8 @@ type ComplexRunResultProps = {
     error: string | null;
     onErrorChange: (error: string | null) => void;
 
-    /** Текст итога тренировки — его можно дописать в запись. */
-    description: string;
+    /** Схема того, что сделано, — её можно добавить в запись. */
+    scheme: ProgramScheme;
 };
 
 /**
@@ -50,7 +52,8 @@ type ComplexRunResultProps = {
  * запись не будет «подтверждать» комплекс:
  *  — есть запись за сегодня: выполнение добавляется к выбранной записи.
  *    Это ещё одна строка в истории: прежние выполнения записи и её
- *    описание не меняются (описание дополняется только по галочке);
+ *    описание не меняются. Выполненное по галочке добавляется в конец
+ *    схемы записи;
  *  — записи нет или нужна новая: кнопка «Сделать запись в дневнике»
  *    (RunScreen) — выполнение создастся само, когда запись сохранится.
  */
@@ -61,7 +64,7 @@ export default function ComplexRunResult({
     onManualChange,
     error,
     onErrorChange,
-    description,
+    scheme,
 }: ComplexRunResultProps) {
     const { entries, refreshEntry } = useWorkoutDiary();
     const { currentUser } = useCurrentUser();
@@ -81,10 +84,10 @@ export default function ComplexRunResult({
     );
 
     const [selectedId, setSelectedId] = useState<string | null>(null);
-    const [appendText, setAppendText] = useState(false);
+    const [addScheme, setAddScheme] = useState(true);
     const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
     const [savedTitle, setSavedTitle] = useState("");
-    const [descriptionFailed, setDescriptionFailed] = useState(false);
+    const [schemeError, setSchemeError] = useState<string | null>(null);
 
     const metrics = complexDef.resultMetrics;
     const usesMetric = (metric: (typeof metrics)[number]) =>
@@ -118,7 +121,7 @@ export default function ComplexRunResult({
         }
 
         onErrorChange(null);
-        setDescriptionFailed(false);
+        setSchemeError(null);
         setStatus("saving");
 
         try {
@@ -142,14 +145,20 @@ export default function ComplexRunResult({
             return;
         }
 
-        if (appendText) {
+        if (addScheme) {
             try {
-                await appendToWorkoutEntryDescription(selected.id, description);
+                await appendToWorkoutEntryScheme(
+                    selected.id,
+                    scheme,
+                    complexDef.name
+                );
                 await refreshEntry(selected.id);
             } catch (err: unknown) {
-                // Результат уже добавлен — описание дополнить не вышло.
-                console.error("Не удалось дополнить описание записи:", err);
-                setDescriptionFailed(true);
+                // Результат уже добавлен — схему добавить не вышло.
+                console.error("Не удалось добавить схему в запись:", err);
+                setSchemeError(
+                    err instanceof ApiError ? err.message : ""
+                );
             }
         }
 
@@ -266,10 +275,11 @@ export default function ComplexRunResult({
                         </p>
 
                         {
-                            descriptionFailed && (
+                            schemeError !== null && (
                                 <p className="auth-form__error" role="alert">
-                                    Описание записи дополнить не удалось — запись
-                                    осталась без изменений.
+                                    Схему в запись добавить не удалось — схема и
+                                    описание записи остались без изменений.
+                                    {schemeError && ` ${schemeError}`}
                                 </p>
                             )
                         }
@@ -319,15 +329,15 @@ export default function ComplexRunResult({
                                     <label className="program-scheme-run__entry-option">
                                         <input
                                             type="checkbox"
-                                            checked={appendText}
+                                            checked={addScheme}
                                             onChange={(event) =>
-                                                setAppendText(event.target.checked)
+                                                setAddScheme(event.target.checked)
                                             }
                                         />
                                         <span>
-                                            Дописать итог тренировки в описание
-                                            записи (в конец, прежний текст не
-                                            меняется)
+                                            Добавить схему тренировки в эту
+                                            запись (если схема в записи уже
+                                            есть — в её конец)
                                         </span>
                                     </label>
 

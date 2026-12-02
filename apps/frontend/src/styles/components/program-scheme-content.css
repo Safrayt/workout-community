@@ -147,10 +147,151 @@
     }
 }
 
-/* Подпись «Сет N» над группой упражнений автоматической схемы. */
-.program-scheme-content__set-label {
-    margin: 0 0 var(--space-1);
-    font-size: var(--font-size-sm);
-    font-weight: 700;
+/* Строки подходов автоматической схемы: подходы, вес, отдых. На узком
+   экране части строки переносятся друг под друга. */
+.program-scheme-content__set-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+
+    margin: var(--space-1) 0 0;
+    padding: 0;
+
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.program-scheme-content__set-row {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-4);
+}
+
+.program-scheme-content__set-summary {
+    flex: 0 0 17rem;
+    max-width: 100%;
+    font-weight: 600;
+}
+
+.program-scheme-content__set-weight {
+    flex: 0 0 9rem;
+}
+
+.program-scheme-content__set-rest {
     color: var(--color-text-secondary);
+}
+
+/* Пауза между упражнениями — отдельная строка с линиями по бокам,
+   чтобы её не путали с отдыхом между подходами. */
+.program-scheme-content__transition {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+
+    margin: var(--space-4) 0 0;
+
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    text-align: center;
+}
+
+.program-scheme-content__transition::before,
+.program-scheme-content__transition::after {
+    content: "";
+    flex: 1;
+    min-width: var(--space-4);
+    border-top: 1px dashed var(--color-border);
+}
+
+/* Суперсет или круг: заголовок с числом кругов, названия в одну строку
+   и по строке на круг. */
+.program-scheme-content__rounds {
+    padding-left: var(--space-4);
+    border-left: 4px solid var(--color-primary);
+}
+
+.program-scheme-content__rounds-title {
+    margin: 0;
+    font-size: var(--font-size-xl);
+    font-weight: 700;
+    color: var(--color-primary-dark);
+}
+
+.program-scheme-content__rounds-names {
+    margin: var(--space-2) 0 0;
+    font-size: var(--font-size-lg);
+    font-weight: 700;
+}
+
+.program-scheme-content__plus {
+    padding: 0 0.35em;
+    color: var(--color-text-secondary);
+    font-weight: 400;
+}
+
+.program-scheme-content__rounds-list {
+    margin: var(--space-3) 0 0;
+    padding: 0;
+
+    list-style: none;
+    font-size: var(--font-size-lg);
+    font-variant-numeric: tabular-nums;
+}
+
+.program-scheme-content__round {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+
+    padding: var(--space-1) var(--space-2);
+
+    border-top: 1px solid var(--color-border);
+}
+
+.program-scheme-content__round-number {
+    flex: 0 0 5.5rem;
+    color: var(--color-text-secondary);
+    text-align: right;
+}
+
+.program-scheme-content__round-body {
+    min-width: 0;
+}
+
+.program-scheme-content__round-values {
+    display: flex;
+    flex-wrap: wrap;
+    font-weight: 600;
+}
+
+.program-scheme-content__round-value {
+    display: inline-block;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.program-scheme-content__round-rest {
+    display: block;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+}
+
+@media (max-width: 480px) {
+    .program-scheme-content__rounds {
+        padding-left: var(--space-3);
+    }
+
+    .program-scheme-content__round {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .program-scheme-content__round {
+        gap: var(--space-2);
+    }
+
+    .program-scheme-content__round-number {
+        flex-basis: 3.75rem;
+        font-size: var(--font-size-sm);
+    }
 }

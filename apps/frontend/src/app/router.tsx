@@ -370,6 +370,18 @@ export const router = createBrowserRouter([
           lazy: lazyPage(() => import("../pages/ProgramSchemeDetails/ProgramSchemeDetails")),
       },
       {
+          // Настройка схемы под себя перед прохождением — тоже только для
+          // вошедших.
+          path: "programs/:id/schemes/:schemeId/prepare",
+          lazy: lazyPage(() => import("../pages/ProgramSchemePrepare/ProgramSchemePrepare")),
+          handle: { title: "Подготовка схемы" } satisfies RouteHandle,
+      },
+      {
+          path: "programs/:id/versions/:versionId/schemes/:schemeId/prepare",
+          lazy: lazyPage(() => import("../pages/ProgramSchemePrepare/ProgramSchemePrepare")),
+          handle: { title: "Подготовка схемы" } satisfies RouteHandle,
+      },
+      {
           // Прохождение автоматической схемы с таймерами — только для
           // вошедших пользователей (поэтому без handle.guest).
           path: "programs/:id/schemes/:schemeId/run",
