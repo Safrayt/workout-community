@@ -12,6 +12,7 @@ from app.files import delete_upload, save_image, save_video
 from app.models import User
 from app.models_complex import ComplexDB
 from app.models_diary import WorkoutEntry
+from app.models_scheme import SchemeDB, library_scheme_exercise_ids
 from app.models_exercise import (
     ExerciseDB,
     ExerciseRead,
@@ -220,6 +221,25 @@ def delete_exercise(
                 "Нельзя удалить упражнение — оно используется в программах: "
                 + ", ".join(f"«{title}»" for title in sorted(titles))
                 + ". Сначала уберите его из схем этих программ."
+            ),
+        )
+
+    # И для схем из раздела «Схемы».
+    scheme_names = [
+        name
+        for name, scheme in session.exec(
+            select(SchemeDB.name, SchemeDB.scheme)
+        ).all()
+        if exercise_id in library_scheme_exercise_ids(scheme)
+    ]
+
+    if scheme_names:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Нельзя удалить упражнение — оно используется в схемах: "
+                + ", ".join(f"«{name}»" for name in sorted(scheme_names))
+                + ". Сначала уберите его из этих схем."
             ),
         )
 

@@ -16,12 +16,12 @@ import "../../styles/components/markdown-content.css";
 /**
  * Картинки статей и описаний программ — только загруженные через
  * редактор (тот же шаблон имени проверяет бэкенд, см.
- * ARTICLE_IMAGE_URL_RE в app/models_article.py и PROGRAM_IMAGE_URL_RE в
- * app/models_program.py). Чужие картинки не показываем: это и пиксели
+ * ARTICLE_IMAGE_URL_RE в app/models_article.py, PROGRAM_IMAGE_URL_RE в
+ * app/models_program.py и SCHEME_IMAGE_URL_RE в app/models_scheme.py). Чужие картинки не показываем: это и пиксели
  * слежения за читателями, и файлы, которые однажды пропадут.
  */
 const ARTICLE_IMAGE_PATH =
-    /^\/uploads\/(?:articles|program-descriptions)\/[0-9a-f]{32}\.(?:jpg|png|webp)$/;
+    /^\/uploads\/(?:articles|program-descriptions|scheme-descriptions)\/[0-9a-f]{32}\.(?:jpg|png|webp)$/;
 
 /**
  * Если внутри <pre> лежит блок "carousel" (см. utils/articleCarousel.ts),

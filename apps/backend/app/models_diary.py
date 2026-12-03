@@ -111,6 +111,16 @@ class WorkoutEntry(WorkoutEntryBase, table=True):
     # app/diary_scheme.py. None — схемы у записи нет.
     scheme: Optional[dict] = Field(default=None, sa_column=Column(JSON))
 
+    # Схема из раздела «Схемы» (models_scheme.SchemeDB), по которой шла
+    # тренировка. Ссылка нужна для истории выполнения схемы; название —
+    # снимок на момент записи, чтобы запись не теряла его, если схему
+    # потом удалят (тогда library_scheme_id обнуляется, а название
+    # остаётся). Копия самой схемы — в scheme выше.
+    library_scheme_id: Optional[int] = Field(
+        default=None, foreign_key="scheme.id"
+    )
+    library_scheme_name: Optional[str] = None
+
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )
@@ -141,6 +151,9 @@ class WorkoutEntryCreate(WorkoutEntryBase):
     # (app/diary_scheme.normalize_diary_scheme).
     scheme: Optional[dict] = None
 
+    # Схема из раздела «Схемы»; название сервер берёт из неё сам.
+    library_scheme_id: Optional[int] = None
+
 
 class WorkoutEntryUpdate(SQLModel):
     """Все поля необязательны — обновляем только то, что передано."""
@@ -162,6 +175,10 @@ class WorkoutEntryUpdate(SQLModel):
 
     # Не передана — схема не меняется; null — убрать схему.
     scheme: Optional[dict] = None
+
+    # Не передана — привязка не меняется; null — снять привязку к схеме
+    # из раздела «Схемы».
+    library_scheme_id: Optional[int] = None
 
     # Как clear_diary_entry у ComplexCompletionUpdate в
     # models_complex.py: JSON null не отличить от "поле не передано"
@@ -197,6 +214,8 @@ class WorkoutEntryRead(WorkoutEntryBase):
     program_scheme_id: Optional[str] = None
     temperature_c: Optional[float] = None
     scheme: Optional[dict] = None
+    library_scheme_id: Optional[int] = None
+    library_scheme_name: Optional[str] = None
     created_at: UtcDatetime
     photos: List[WorkoutEntryPhotoRead] = []
 

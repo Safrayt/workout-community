@@ -582,6 +582,14 @@ def _run_migrations() -> None:
             _add_column_if_missing(
                 connection, "workoutentry", "scheme", "JSON"
             )
+            # Привязка записи к схеме из раздела «Схемы» (см.
+            # models_scheme.SchemeDB): id схемы и название на момент записи.
+            _add_column_if_missing(
+                connection, "workoutentry", "library_scheme_id", "INTEGER"
+            )
+            _add_column_if_missing(
+                connection, "workoutentry", "library_scheme_name", "TEXT"
+            )
 
 
 def create_db_and_tables() -> None:

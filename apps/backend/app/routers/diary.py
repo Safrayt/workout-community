@@ -35,6 +35,7 @@ from app.models_notification import NotificationType
 from app.models_playground import Playground
 from app.notifications import notify_mentions, notify_new_comment
 from app.models_program import ProgramDB, ProgramVersionDB
+from app.models_scheme import SchemeDB, can_view_scheme
 from app.routers.complexes import clear_diary_link as _clear_complex_diary_link
 from app.models_complex import ComplexCompletion, ComplexDB
 from app.models_exercise import ExerciseDB
@@ -290,6 +291,25 @@ def _checked_scheme(raw: Optional[dict], session: Session) -> Optional[dict]:
     return scheme
 
 
+def _library_scheme_name(
+    scheme_id: int, user: User, session: Session
+) -> str:
+    """
+    Название схемы из раздела «Схемы», к которой привязывается запись.
+    Привязать можно только схему, которую пользователь видит (публичную,
+    свою; администратор — любую); иначе 422.
+    """
+    row = session.get(SchemeDB, scheme_id)
+
+    if row is None or not can_view_scheme(row, user):
+        raise HTTPException(
+            status_code=422,
+            detail="Схема не найдена. Возможно, её удалили или скрыли.",
+        )
+
+    return row.name
+
+
 @router.post("/entries", response_model=WorkoutEntryRead)
 def create_workout_entry(
     data: WorkoutEntryCreate,
@@ -323,6 +343,11 @@ def create_workout_entry(
         entry_data["program_scheme"] = scheme_name
 
     entry_data["scheme"] = _checked_scheme(data.scheme, session)
+
+    if data.library_scheme_id is not None:
+        entry_data["library_scheme_name"] = _library_scheme_name(
+            data.library_scheme_id, current_user, session
+        )
 
     entry = WorkoutEntry(**entry_data, user_id=current_user.id)
 
@@ -699,6 +724,21 @@ def update_workout_entry(
     # запись не меняется вовсе.
     if "scheme" in updates:
         updates["scheme"] = _checked_scheme(updates["scheme"], session)
+
+    # Привязка к схеме из раздела «Схемы»: null снимает её. Ту же схему,
+    # к которой запись уже привязана, не перепроверяем: её могли скрыть
+    # после записи, а запись от этого меняться не должна.
+    if "library_scheme_id" in updates:
+        library_id = updates["library_scheme_id"]
+
+        if library_id is None:
+            updates["library_scheme_name"] = None
+        elif library_id != entry.library_scheme_id:
+            updates["library_scheme_name"] = _library_scheme_name(
+                library_id, current_user, session
+            )
+        else:
+            updates.pop("library_scheme_id")
 
     if "tags" in updates:
         _validate_tags(updates["tags"])

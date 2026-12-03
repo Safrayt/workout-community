@@ -51,6 +51,8 @@ const PREFILL_FIELDS = [
     "programScheme",
     "programSectionId",
     "programSchemeId",
+    "librarySchemeId",
+    "librarySchemeName",
 ] as const;
 
 /**
@@ -116,6 +118,7 @@ export function isWorkoutDraftEmpty(entry: NewWorkoutEntry) {
         entry.programScheme.trim() === "" &&
         !entry.programSectionId &&
         !entry.programSchemeId &&
+        !entry.librarySchemeId &&
         !hasExercises(entry.scheme) &&
         entry.photos.length === 0 &&
         entry.tags.length === 0

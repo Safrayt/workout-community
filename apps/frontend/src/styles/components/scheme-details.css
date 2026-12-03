@@ -1,0 +1,67 @@
+.scheme-details__meta {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+}
+
+/* Описание оформлено как текст статьи (.markdown): основной цвет текста. */
+.scheme-details__description {
+    color: var(--color-text);
+    margin: 0;
+}
+
+.scheme-details__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.scheme-details__actions a {
+    text-decoration: none;
+}
+
+.scheme-details__history {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+}
+
+.scheme-details__history-title {
+    margin: 0;
+    font-size: var(--font-size-lg);
+}
+
+.scheme-details__history-empty,
+.scheme-details__history-count {
+    margin: 0;
+    color: var(--color-text-secondary);
+}
+
+.scheme-details__history-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.scheme-details__history-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.scheme-details__history-date {
+    min-width: 6.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.scheme-details__history-entry {
+    margin-left: auto;
+    font-size: var(--font-size-sm);
+}

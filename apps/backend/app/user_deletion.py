@@ -25,11 +25,16 @@ from app.models_notification import Notification
 from app.models_playground import Playground, PlaygroundHistoryEntry
 from app.models_program import ProgramComment, ProgramDB, ProgramFavorite
 from app.models_review import PlaygroundReview
+from app.models_scheme import SchemeDB, SchemeFavorite, scheme_description_images
 from app.models_social import CommentLike, PlaygroundFavorite, Subscription
 from app.routers.diary import delete_diary_note, delete_workout_entry
 from app.routers.events import delete_event
 from app.routers.playgrounds import delete_playground
 from app.routers.programs import delete_program
+from app.routers.schemes import (
+    delete_scheme_row,
+    delete_unreferenced_scheme_images,
+)
 
 
 class UserHasOwnedContentError(Exception):
@@ -130,6 +135,18 @@ def delete_user_completely(
     for program in owned_programs:
         delete_program(program.id, current_user=target, session=session)
 
+    # 3б. Схемы пользователя из раздела «Схемы»: записи дневников (в том
+    #     числе чужих) отвязываются, избранное других удаляется.
+    scheme_images: set[str] = set()
+
+    for scheme in session.exec(
+        select(SchemeDB).where(SchemeDB.author_id == target.id)
+    ).all():
+        scheme_images |= scheme_description_images(scheme.description)
+        delete_scheme_row(scheme, session)
+
+    session.flush()
+
     # 4. Всё остальное — личные данные без сложных побочных
     #    эффектов (файлов на диске у них нет), поэтому просто
     #    удаляем строки напрямую.
@@ -151,6 +168,7 @@ def delete_user_completely(
     # и нигде не показываются — см. CommentLike.
     _delete_all(CommentLike, CommentLike.user_id)
     _delete_all(ProgramFavorite, ProgramFavorite.user_id)
+    _delete_all(SchemeFavorite, SchemeFavorite.user_id)
     _delete_all(PersonalTag, PersonalTag.user_id)
 
     # Записи в истории чужих площадок ("проверена", "изменена") —
@@ -190,3 +208,6 @@ def delete_user_completely(
     session.commit()
 
     delete_image(avatar_url)
+
+    # Картинки из описаний удалённых схем — тоже после коммита.
+    delete_unreferenced_scheme_images(session, scheme_images)

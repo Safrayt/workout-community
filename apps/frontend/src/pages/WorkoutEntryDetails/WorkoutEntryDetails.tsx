@@ -18,6 +18,7 @@ import WorkoutEntryNotFound from "../../components/WorkoutEntryNotFound/WorkoutE
 import DiaryComments from "../../components/DiaryComments/DiaryComments";
 import WorkoutEntryComplexes from "../../components/WorkoutEntryComplexes/WorkoutEntryComplexes";
 import WorkoutEntryProgram from "../../components/WorkoutEntryProgram/WorkoutEntryProgram";
+import WorkoutEntryLibraryScheme from "../../components/WorkoutEntryLibraryScheme/WorkoutEntryLibraryScheme";
 import WorkoutEntryRecordScheme from "../../components/WorkoutEntryRecordScheme/WorkoutEntryRecordScheme";
 
 import type {
@@ -198,6 +199,8 @@ export default function WorkoutEntryDetails() {
             programSchemeId: entry.programSchemeId ?? "",
             programVersionId: entry.programVersionId,
             scheme: entry.scheme,
+            librarySchemeId: entry.librarySchemeId,
+            librarySchemeName: entry.librarySchemeName,
             title: entry.title,
             description: entry.description ?? "",
             photos:
@@ -288,6 +291,12 @@ export default function WorkoutEntryDetails() {
                 programSectionId={entry.programSectionId}
                 programSchemeId={entry.programSchemeId}
                 showMuscles={!entry.scheme}
+            />
+
+            {/* Схема из раздела «Схемы», по которой шла тренировка */}
+            <WorkoutEntryLibraryScheme
+                schemeId={entry.librarySchemeId}
+                schemeName={entry.librarySchemeName}
             />
 
             {/* Компактный preview площадки (UX §16–18, §27) */}

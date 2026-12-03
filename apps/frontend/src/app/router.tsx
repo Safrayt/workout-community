@@ -327,6 +327,43 @@ export const router = createBrowserRouter([
           lazy: lazyPage(() => import("../pages/AdminUsers/AdminUsers")),
       },
       {
+          // Каталог схем — отдельных схем, не входящих в программы. Открыт
+          // и гостям (публичные схемы); «Мои», «Избранные» и создание — для
+          // вошедших (см. pages/Schemes).
+          path: "schemes",
+          lazy: lazyPage(() => import("../pages/Schemes/Schemes")),
+          handle: { title: "Схемы", description: "Тренировочные схемы для воркаута и калистеники: публичные и личные, с прохождением по таймерам и историей выполнения.", guest: [] } satisfies RouteHandle,
+      },
+      {
+          path: "schemes/create",
+          handle: { title: "Новая схема" } satisfies RouteHandle,
+          lazy: lazyPage(() => import("../pages/SchemeCreate/SchemeCreate")),
+      },
+      {
+          // Страница схемы — публичная для публичных схем: упражнения
+          // схемы ссылаются на базу упражнений.
+          path: "schemes/:id",
+          lazy: lazyPage(() => import("../pages/SchemeDetails/SchemeDetails")),
+          handle: { guest: ["programScheme"] } satisfies RouteHandle,
+      },
+      {
+          path: "schemes/:id/edit",
+          handle: { title: "Редактирование схемы" } satisfies RouteHandle,
+          lazy: lazyPage(() => import("../pages/SchemeEdit/SchemeEdit")),
+      },
+      {
+          // Настройка схемы под себя и прохождение с помощником — только
+          // для вошедших (нет guest в handle).
+          path: "schemes/:id/prepare",
+          handle: { title: "Подготовка схемы" } satisfies RouteHandle,
+          lazy: lazyPage(() => import("../pages/SchemePrepare/SchemePrepare")),
+      },
+      {
+          path: "schemes/:id/run",
+          handle: { title: "Прохождение схемы" } satisfies RouteHandle,
+          lazy: lazyPage(() => import("../pages/SchemeRun/SchemeRun")),
+      },
+      {
           path: "programs",
           lazy: lazyPage(() => import("../pages/Programs/Programs")),
           handle: { title: "Программы", description: "Программы тренировок для воркаута и калистеники: структура, версии и обсуждение.", guest: ["programs"] } satisfies RouteHandle,

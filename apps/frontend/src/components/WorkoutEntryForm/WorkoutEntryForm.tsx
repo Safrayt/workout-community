@@ -10,6 +10,8 @@ import ProgramPartSelects from "./ProgramPartSelects";
 import WorkoutEntryScheme from "../WorkoutEntryScheme/WorkoutEntryScheme";
 
 import type { ProgramScheme } from "../../types/program";
+import type { LibraryScheme } from "../../types/libraryScheme";
+import { listFavoriteSchemes } from "../../api/schemes";
 import {
     canUseAsTemplate,
     hasExercises,
@@ -195,6 +197,26 @@ export default function WorkoutEntryForm({
     const [selectedProgramScheme, setSelectedProgramScheme] =
         useState<ProgramScheme>();
 
+    // Избранные схемы из раздела «Схемы» — для подстановки в схему записи.
+    // Не загрузились — раздел «Схема» просто работает без этого выбора.
+    const [favoriteSchemes, setFavoriteSchemes] = useState<LibraryScheme[]>([]);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        listFavoriteSchemes()
+            .then((schemes) => {
+                if (!cancelled) setFavoriteSchemes(schemes);
+            })
+            .catch((error: unknown) => {
+                console.error("Не удалось загрузить избранные схемы:", error);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
     // Площадка, к которой нужно приблизить карту, и номер запроса:
     // номер растёт при каждом нажатии, поэтому повторное нажатие на
     // ту же площадку (после того как карту увели в сторону) снова
@@ -307,9 +329,20 @@ export default function WorkoutEntryForm({
 
     function setScheme(
         scheme: ProgramScheme | undefined,
-        schemeTemplate: string | undefined
+        schemeTemplate: string | undefined,
+        keepLibraryScheme = true
     ) {
-        setEntry((current) => ({ ...current, scheme, schemeTemplate }));
+        setEntry((current) => ({
+            ...current,
+            scheme,
+            schemeTemplate,
+            // Привязка к схеме из раздела «Схемы» живёт, пока в записи
+            // остаётся её схема: убрали схему или заменили другой —
+            // привязка снимается.
+            ...(scheme && keepLibraryScheme
+                ? {}
+                : { librarySchemeId: undefined, librarySchemeName: undefined }),
+        }));
         setErrors((current) =>
             current.filter((error) => error.field !== "scheme")
         );
@@ -351,7 +384,65 @@ export default function WorkoutEntryForm({
             return;
         }
 
-        setScheme(next, signature);
+        setScheme(next, signature, false);
+    }
+
+    /**
+     * Человек выбрал схему из избранных схем: подставляем её в схему
+     * записи (свою, если она есть, — только с согласия) и привязываем к
+     * ней запись. Сброс выбора только снимает привязку, схему записи не
+     * трогает.
+     */
+    function pickFavoriteScheme(schemeId: string | undefined) {
+        if (!schemeId) {
+            setEntry((current) => ({
+                ...current,
+                librarySchemeId: undefined,
+                librarySchemeName: undefined,
+            }));
+            return;
+        }
+
+        const picked = favoriteSchemes.find((item) => item.id === schemeId);
+
+        if (!picked) {
+            return;
+        }
+
+        if (!canUseAsTemplate(picked.scheme)) {
+            window.alert(
+                "Эту схему подставить нельзя: в ней нет упражнений."
+            );
+            return;
+        }
+
+        const next = schemeFromTemplate(picked.scheme);
+        const signature = schemeSignature(next);
+
+        if (
+            entry.scheme &&
+            hasExercises(entry.scheme) &&
+            !isUntouchedTemplate(entry.scheme, entry.schemeTemplate) &&
+            schemeSignature(entry.scheme) !== signature &&
+            !window.confirm(
+                `Заменить вашу схему в записи схемой «${picked.name}»? ` +
+                    "Всё, что вы заполнили в схеме записи, пропадёт.\n\n" +
+                    "«Отмена» — оставить свою схему."
+            )
+        ) {
+            return;
+        }
+
+        setEntry((current) => ({
+            ...current,
+            scheme: next,
+            schemeTemplate: signature,
+            librarySchemeId: picked.id,
+            librarySchemeName: picked.name,
+        }));
+        setErrors((current) =>
+            current.filter((error) => error.field !== "scheme")
+        );
     }
 
     function handleSubmit() {
@@ -549,7 +640,19 @@ export default function WorkoutEntryForm({
                             ? selectedProgramScheme
                             : undefined
                     }
-                    onChange={setScheme}
+                    favoriteSchemes={favoriteSchemes}
+                    librarySchemeId={entry.librarySchemeId}
+                    librarySchemeName={entry.librarySchemeName}
+                    onPickFavoriteScheme={pickFavoriteScheme}
+                    onChange={(scheme, schemeTemplate) =>
+                        // Правка схемы записи привязку к схеме из раздела
+                        // «Схемы» не снимает; новая подстановка — снимает.
+                        setScheme(
+                            scheme,
+                            schemeTemplate,
+                            schemeTemplate === entry.schemeTemplate
+                        )
+                    }
                 />
             </Section>
 

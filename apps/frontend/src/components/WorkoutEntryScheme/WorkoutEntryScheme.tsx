@@ -1,4 +1,5 @@
 import Button from "../ui/Button/Button";
+import Select from "../ui/Select/Select";
 import { BlockListEditor } from "../ProgramStructureEditor/ProgramStructureEditor";
 import { SchemeRecordContext } from "../SchemeBlockExercises/recordContext";
 
@@ -7,6 +8,7 @@ import "../../styles/components/program-structure-editor.css";
 import "../../styles/components/workout-entry-scheme.css";
 
 import type { ProgramScheme } from "../../types/program";
+import type { LibraryScheme } from "../../types/libraryScheme";
 import {
     canUseAsTemplate,
     createDiaryScheme,
@@ -28,6 +30,17 @@ type WorkoutEntrySchemeProps = {
     /** Схема программы, выбранная в записи. */
     programScheme: ProgramScheme | undefined;
 
+    /** Избранные схемы из раздела «Схемы» — их можно подставить в запись. */
+    favoriteSchemes?: LibraryScheme[];
+
+    /** Схема из раздела «Схемы», к которой привязана запись. */
+    librarySchemeId?: string;
+    librarySchemeName?: string;
+
+    /** Выбрана схема из избранных (её нужно подставить) или выбор
+     *  сброшен (undefined) — тогда схема записи остаётся как есть. */
+    onPickFavoriteScheme?: (schemeId: string | undefined) => void;
+
     onChange: (
         scheme: ProgramScheme | undefined,
         schemeTemplate: string | undefined
@@ -44,6 +57,10 @@ export default function WorkoutEntryScheme({
     scheme,
     schemeTemplate,
     programScheme,
+    favoriteSchemes = [],
+    librarySchemeId,
+    librarySchemeName,
+    onPickFavoriteScheme,
     onChange,
 }: WorkoutEntrySchemeProps) {
     const source =
@@ -101,6 +118,38 @@ export default function WorkoutEntryScheme({
             </p>
         ) : null;
 
+    // «Схемы в избранном»: выбранная схема подставляется в запись сразу.
+    // Выбранную схему, которой уже нет в избранном (запись правят позже),
+    // оставляем в списке по сохранённому названию.
+    const favoriteOptions = favoriteSchemes.map((item) => ({
+        value: item.id,
+        label: item.name,
+    }));
+
+    if (
+        librarySchemeId &&
+        !favoriteOptions.some((option) => option.value === librarySchemeId)
+    ) {
+        favoriteOptions.unshift({
+            value: librarySchemeId,
+            label: librarySchemeName || "Схема",
+        });
+    }
+
+    const favoritePicker =
+        onPickFavoriteScheme && favoriteOptions.length > 0 ? (
+            <Select
+                id="library-scheme"
+                label="Схемы в избранном"
+                emptyOptionLabel="Не выбрана"
+                options={favoriteOptions}
+                value={librarySchemeId ?? ""}
+                onChange={(event) =>
+                    onPickFavoriteScheme(event.target.value || undefined)
+                }
+            />
+        ) : null;
+
     if (!scheme) {
         return (
             <>
@@ -110,6 +159,8 @@ export default function WorkoutEntryScheme({
                 </p>
 
                 {unusableNote}
+
+                {favoritePicker}
 
                 <div className="workout-entry-scheme__actions">
                     {
@@ -145,12 +196,16 @@ export default function WorkoutEntryScheme({
             <p className="workout-entry-form__section-lead">
                 {
                     isUntouched
-                        ? "Подставлена схема из программы. Замените план на то, что получилось на самом деле."
+                        ? librarySchemeId
+                            ? `Подставлена схема «${librarySchemeName || "из избранного"}». Замените план на то, что получилось на самом деле.`
+                            : "Подставлена схема из программы. Замените план на то, что получилось на самом деле."
                         : "Укажите, что получилось на самом деле. Если подход не вышел, поставьте 0."
                 }
             </p>
 
             {unusableNote}
+
+            {favoritePicker}
 
             <div className="workout-entry-scheme__actions">
                 {

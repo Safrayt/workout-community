@@ -29,7 +29,6 @@ import type { ProgramBlockItem, ProgramScheme } from "../../types/program";
 import {
     MAX_RESULT,
     buildRunDescription,
-    buildRunSteps,
     completeWork,
     createRun,
     extendRest,
@@ -65,18 +64,9 @@ import {
     describeAutoBlock,
     formatDuration,
     formatTarget,
-    getAutoSchemeProblems,
-    isAutoScheme,
 } from "../../utils/programAuto";
 import { renderRichText } from "../../utils/richText";
-import {
-    getSetupProblems,
-    isAdjustedScheme,
-    isStoredScheme,
-    readSavedProgramRun,
-    readSetup,
-    runnableScheme,
-} from "../../utils/schemeSetup";
+import { planRun } from "../../utils/planRun";
 
 import WeightControl from "./WeightControl";
 import { playSignal, unlockSignal } from "../../utils/runSignal";
@@ -1036,6 +1026,7 @@ export function RunScreen({
     steps,
     backTo,
     complexDef,
+    librarySchemeId,
     keepsScheme = false,
     isAdjusted = false,
     prepareTo,
@@ -1054,6 +1045,11 @@ export function RunScreen({
     /** Комплекс каталога, если проходится он, а не схема программы. */
     complexDef?: Complex;
 
+    /** Id схемы из раздела «Схемы», если проходится она: запись
+     *  дневника привязывается к ней, а не к программе; programTitle —
+     *  название схемы. */
+    librarySchemeId?: string;
+
     /** Сохранять схему вместе с прохождением: человек мог настроить её
      *  под себя, и продолжать нужно по той же. */
     keepsScheme?: boolean;
@@ -1061,6 +1057,7 @@ export function RunScreen({
     prepareTo?: string;
 }) {
     const isComplex = complexDef !== undefined;
+    const isLibraryScheme = librarySchemeId !== undefined;
 
     // Результат комплекса: показатели, которые помощник не считает
     // (человек вводит их на экране завершения), и что в них не так.
@@ -1262,7 +1259,7 @@ export function RunScreen({
         const schemeLabel = scheme.name.trim();
 
         const workoutPrefill: WorkoutEntryPrefill = {
-            title: isComplex
+            title: isComplex || isLibraryScheme
                 ? programTitle
                 : // «Программа — раздел — схема»; раздела нет — без него.
                   [programTitle, sectionLabel, schemeLabel]
@@ -1279,8 +1276,16 @@ export function RunScreen({
                       })),
                   }
                 : actual,
-            // Комплекс каталога — не программа: к ней запись не привязываем.
-            ...(isComplex
+            // Схема из раздела «Схемы»: запись привязывается к ней.
+            ...(isLibraryScheme
+                ? {
+                      librarySchemeId,
+                      librarySchemeName: programTitle,
+                  }
+                : {}),
+            // Комплекс каталога и схема из раздела «Схемы» — не программа:
+            // к ней запись не привязываем.
+            ...(isComplex || isLibraryScheme
                 ? {}
                 : {
                       programId: ids.programId,
@@ -1361,6 +1366,7 @@ export function RunScreen({
             ? buildRunDescription({
                   programTitle,
                   isComplex,
+                  isLibraryScheme,
                   isAdjusted,
                   sectionName,
                   schemeName: scheme.name,
@@ -1530,7 +1536,9 @@ export function RunScreen({
                         createEntryHint={
                             complexDef
                                 ? "В новую запись попадёт получившаяся схема тренировки, а результат комплекса добавится к ней автоматически. Перед сохранением схему можно поправить."
-                                : "В запись попадут получившаяся схема тренировки и выбранная программа. Перед сохранением всё можно поправить."
+                                : isLibraryScheme
+                                  ? "В запись попадёт получившаяся схема тренировки, а сама схема прикрепится к записи и появится в её истории выполнения. Перед сохранением всё можно поправить."
+                                  : "В запись попадут получившаяся схема тренировки и выбранная программа. Перед сохранением всё можно поправить."
                         }
                         onResult={(value) =>
                             update((current) =>
@@ -1590,39 +1598,20 @@ export default function ProgramSchemeRun() {
     // начали, новое — по настроенной под себя (utils/schemeSetup), иначе
     // по схеме автора. Выбирается один раз после загрузки: пока идёт
     // тренировка, схема под ногами не меняется.
-    const plan = useMemo(() => {
-        if (
-            !original ||
-            !isAutoScheme(original) ||
-            getAutoSchemeProblems(original).length > 0
-        ) {
-            return undefined;
-        }
-
-        const ids = {
-            programId,
-            versionId: loadedVersionId,
-            schemeId: original.id,
-        };
-        const passed = (location.state as { preparedScheme?: unknown } | null)
-            ?.preparedScheme;
-        const stored = readSetup(ids);
-        const scheme =
-            readSavedProgramRun(ids, original)?.scheme ??
-            (isStoredScheme(passed, original.id)
-                ? passed
-                : stored && runnableScheme(stored)) ??
-            original;
-        const isReady =
-            scheme === original || getSetupProblems(scheme).length === 0;
-
-        return {
-            scheme,
-            steps: isReady ? buildRunSteps(scheme) : [],
-            isAdjusted: isAdjustedScheme(scheme, original),
-            isReady,
-        };
-    }, [programId, loadedVersionId, original, location.state]);
+    const plan = useMemo(
+        () =>
+            planRun(
+                {
+                    programId,
+                    versionId: loadedVersionId,
+                    schemeId: original?.id ?? "",
+                },
+                original,
+                (location.state as { preparedScheme?: unknown } | null)
+                    ?.preparedScheme
+            ),
+        [programId, loadedVersionId, original, location.state]
+    );
 
     if (data.status === "loading") {
         return <p className="program-scheme-run__message">Загрузка…</p>;

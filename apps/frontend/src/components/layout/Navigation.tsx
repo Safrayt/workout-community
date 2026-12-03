@@ -8,13 +8,16 @@ import Avatar from "../ui/Avatar/Avatar";
 import { KNOWLEDGE_LINKS } from "../../constants/knowledge";
 
 /**
- * Комплексы и программы — оба про структурированный тренировочный
+ * Схемы и программы — оба про структурированный тренировочный
  * контент (а не про конкретную тренировку в дневнике или конкретное
  * место/событие), поэтому в узком меню они спрятаны за один пункт
  * "Тренировки", а не занимают два отдельных места в верхней строке.
+ *
+ * Раздел «Комплексы» (/complexes) из меню убран: страницы работают по
+ * прямым ссылкам, но на их месте теперь «Схемы».
  */
 const TRAINING_LINKS = [
-    { to: "/complexes", label: "Комплексы" },
+    { to: "/schemes", label: "Схемы" },
     { to: "/programs", label: "Программы" },
 ];
 
@@ -314,8 +317,8 @@ export default function Navigation() {
 
                     <p className="app-nav__mobile-heading">Тренировки</p>
 
-                    <NavLink to="/complexes" className="app-nav__mobile-link" onClick={closeAll}>
-                        Комплексы
+                    <NavLink to="/schemes" className="app-nav__mobile-link" onClick={closeAll}>
+                        Схемы
                     </NavLink>
 
                     <NavLink to="/programs" className="app-nav__mobile-link" onClick={closeAll}>

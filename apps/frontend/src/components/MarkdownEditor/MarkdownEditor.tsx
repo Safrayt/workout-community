@@ -52,7 +52,7 @@ type MarkdownEditorProps = {
     imagesUnavailableHint?: string;
 
     /** Чьё это описание: влияет на подсказки и вид предпросмотра. */
-    kind?: "article" | "program";
+    kind?: "article" | "program" | "scheme";
 
     /** Предел длины текста (по умолчанию как у статьи). */
     maxLength?: number;
@@ -112,7 +112,15 @@ export default function MarkdownEditor({
     error,
     rows = 22,
 }: MarkdownEditorProps) {
-    const isProgram = kind === "program";
+    // Описание схемы устроено как описание программы: новая строка —
+    // перенос, название вводится отдельным полем.
+    const isScheme = kind === "scheme";
+    const isProgram = kind === "program" || isScheme;
+    const subjectTitle = isScheme
+        ? "Название схемы"
+        : isProgram
+          ? "Название программы"
+          : "Название статьи";
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const carouselInputRef = useRef<HTMLInputElement>(null);
@@ -287,7 +295,7 @@ export default function MarkdownEditor({
         <CollapsibleSection title="Подсказка по разметке">
             <div className="markdown-editor__help">
                 <p>
-                    {isProgram ? "Название программы" : "Название статьи"}{" "}
+                    {subjectTitle}{" "}
                     вводится отдельным полем, поэтому в тексте начинайте с
                     заголовков второго уровня (<code>##</code>).{" "}
                     {
@@ -528,7 +536,9 @@ export default function MarkdownEditor({
                     ) : (
                         <p className="markdown-editor__preview-empty">
                             {
-                                isProgram
+                                isScheme
+                                    ? "Здесь появится описание схемы, каким его увидят читатели."
+                                    : isProgram
                                     ? "Здесь появится описание программы, каким его увидят читатели."
                                     : "Здесь появится текст статьи, каким его увидят читатели."
                             }

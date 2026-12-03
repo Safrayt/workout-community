@@ -918,19 +918,27 @@ function SectionItem({
 export function AutoSchemeEditor({
     scheme,
     onChange,
+    subject = "комплексу",
+    subjectNominative = "Комплекс",
 }: {
     scheme: ProgramScheme;
     onChange: (scheme: ProgramScheme) => void;
+
+    /** О чём подсказки: «по комплексу» (каталог комплексов) или «по
+     *  схеме» (раздел «Схемы»). */
+    subject?: string;
+    subjectNominative?: string;
 }) {
-    // У комплекса каталога схема всегда автоматическая.
+    // У комплекса каталога и у схемы из раздела «Схемы» схема всегда
+    // автоматическая.
     const { editable, problems } = useEditableScheme(scheme, onChange);
 
     return (
         <div className="program-structure-editor__scheme">
             <SchemeProblems
                 problems={problems}
-                intro="Чтобы по комплексу можно было тренироваться с помощником и таймерами, заполните:"
-                footer="Комплекс с неполной схемой сохранить нельзя."
+                intro={`Чтобы по ${subject} можно было тренироваться с помощником и таймерами, заполните:`}
+                footer={`${subjectNominative} с неполной схемой сохранить нельзя.`}
                 ready="Схема заполнена полностью — по ней можно тренироваться с помощником и таймерами."
             />
 

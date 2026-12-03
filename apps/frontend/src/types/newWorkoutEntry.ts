@@ -26,6 +26,8 @@ export type WorkoutEntryPrefill = Partial<
         | "programSectionId"
         | "programSchemeId"
         | "scheme"
+        | "librarySchemeId"
+        | "librarySchemeName"
     >
 >;
 
@@ -63,6 +65,12 @@ export type NewWorkoutEntry = {
     /** Схема тренировки — что сделано на самом деле (utils/diaryScheme).
      *  Нет — схемы у записи нет. */
     scheme?: ProgramScheme;
+
+    /** Схема из раздела «Схемы», по которой шла тренировка: запись
+     *  попадает в историю выполнения этой схемы. Название — снимок для
+     *  показа. Нет — запись ни к какой такой схеме не привязана. */
+    librarySchemeId?: string;
+    librarySchemeName?: string;
 
     /** Отпечаток схемы программы, подставленной в scheme: пока они
      *  совпадают, человек схему не менял и её можно заменить без

@@ -20,6 +20,7 @@ from app.routers import (
     playgrounds,
     programs,
     reviews,
+    schemes,
     seo,
     social,
     users,
@@ -92,6 +93,7 @@ app.include_router(complexes.router)
 app.include_router(exercises.router)
 app.include_router(articles.router)
 app.include_router(programs.router)
+app.include_router(schemes.router)
 app.include_router(external.router)
 app.include_router(notifications.router)
 app.include_router(seo.router)

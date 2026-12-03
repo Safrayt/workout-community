@@ -50,6 +50,11 @@ export type WorkoutEntry = {
     /** Схема тренировки — что сделано на самом деле. */
     scheme?: ProgramScheme;
 
+    /** Схема из раздела «Схемы», к которой привязана запись (нет — если
+     *  её удалили; название остаётся). */
+    librarySchemeId?: string;
+    librarySchemeName?: string;
+
     title: string;
 
     description?: string;

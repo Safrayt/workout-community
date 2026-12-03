@@ -1127,6 +1127,8 @@ export function buildRunSummaryBlocks(
 }
 
 export type RunDescriptionInput = {
+    /** Проходится схема из раздела «Схемы», а не схема программы. */
+    isLibraryScheme?: boolean;
     /** Название программы или, если isComplex, комплекса. */
     programTitle: string;
 
@@ -1180,12 +1182,16 @@ function describeSetHeading(set: RunSummarySet): string {
  * каждого.
  */
 export function buildRunDescription(input: RunDescriptionInput): string {
+    // Схема из раздела «Схемы»: название схемы уже в programTitle.
+    const standalone = input.isComplex || input.isLibraryScheme === true;
     const where = [
         input.isComplex
             ? `Комплекс «${input.programTitle}»`
-            : `Программа «${input.programTitle}»`,
-        input.isComplex ? undefined : input.sectionName?.trim(),
-        input.isComplex ? undefined : input.schemeName.trim(),
+            : input.isLibraryScheme
+              ? `Схема «${input.programTitle}»`
+              : `Программа «${input.programTitle}»`,
+        standalone ? undefined : input.sectionName?.trim(),
+        standalone ? undefined : input.schemeName.trim(),
     ]
         .filter(Boolean)
         .join(", ");

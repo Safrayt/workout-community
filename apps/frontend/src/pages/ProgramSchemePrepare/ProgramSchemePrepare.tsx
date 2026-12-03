@@ -33,7 +33,7 @@ import {
  * Настройка схемы под себя перед прохождением. Всё, что здесь меняется,
  * касается только копии схемы в этом браузере.
  */
-function PrepareScreen({
+export function PrepareScreen({
     ids,
     programTitle,
     original,
