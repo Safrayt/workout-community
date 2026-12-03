@@ -256,12 +256,17 @@ export function buildRoundTable(
     };
 }
 
-/** «3 круг» или «7–11 круги». */
+/** «3 круг» или «1–3 круга», «7–11 кругов». */
 export function formatRoundLabel(
     line: SchemeRoundLine,
     unit: SchemeRoundTable["unit"]
 ): string {
     return line.from === line.to
         ? `${line.from} ${unit}`
-        : `${line.from}–${line.to} ${unit}ы`;
+        : `${line.from}–${line.to} ${pluralizeRu(
+              line.to,
+              unit === "круг"
+                  ? ["круг", "круга", "кругов"]
+                  : ["интервал", "интервала", "интервалов"]
+          )}`;
 }
