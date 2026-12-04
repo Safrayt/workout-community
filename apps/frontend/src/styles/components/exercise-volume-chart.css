@@ -1,0 +1,183 @@
+.volume-chart {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: var(--space-3);
+
+    background: color-mix(in srgb, var(--movement-color, var(--color-primary)) 6%, white);
+}
+
+.volume-chart--empty {
+    align-items: center;
+    justify-content: center;
+
+    text-align: center;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+}
+
+.volume-chart__title {
+    font-size: .75rem;
+    color: var(--color-text-secondary);
+}
+
+.volume-chart__scroll {
+    display: flex;
+    flex-direction: row-reverse;
+    flex: 1;
+    min-height: 0;
+
+    overflow-x: auto;
+}
+
+.volume-chart__bars {
+    display: flex;
+    gap: var(--space-1);
+    flex: 1 0 auto;
+
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.volume-chart__column {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex: 1 0 36px;
+    max-width: 56px;
+}
+
+.volume-chart__track {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+
+    border-bottom: 1px solid var(--color-border);
+}
+
+.volume-chart__value {
+    font-size: .7rem;
+    font-weight: 700;
+}
+
+.volume-chart__bar {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 2px;
+    width: 70%;
+    flex-shrink: 0;
+}
+
+.volume-chart__segment {
+    flex-basis: 0;
+    flex-shrink: 1;
+    /* Даже маленький участок должен оставаться доступным для нажатия. */
+    min-height: 6px;
+    padding: 0;
+
+    border: 0;
+    border-radius: 2px;
+    cursor: pointer;
+}
+
+.volume-chart__segment:last-child {
+    border-radius: 4px 4px 2px 2px;
+}
+
+/* Один цвет типа движения в трёх тонах: чем тяжелее, тем темнее. */
+.volume-chart__segment--assist {
+    background: color-mix(in srgb, var(--movement-color, var(--color-primary)) 38%, white);
+}
+
+.volume-chart__segment--body {
+    background: var(--movement-color, var(--color-primary));
+}
+
+.volume-chart__segment--added {
+    background: color-mix(in srgb, var(--movement-color, var(--color-primary)) 55%, black);
+}
+
+.volume-chart__segment.is-active,
+.volume-chart__segment:focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: 1px;
+}
+
+.volume-chart__legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px var(--space-3);
+
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    font-size: .7rem;
+    color: var(--color-text-secondary);
+}
+
+.volume-chart__legend li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.volume-chart__swatch {
+    width: 10px;
+    height: 10px;
+
+    border-radius: 2px;
+}
+
+.volume-tooltip {
+    position: fixed;
+    z-index: 1000;
+    transform: translate(-50%, calc(-100% - 8px));
+
+    display: flex;
+    flex-direction: column;
+    width: max-content;
+    max-width: 190px;
+    padding: var(--space-2) var(--space-3);
+
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-lg);
+
+    font-size: var(--font-size-sm);
+    color: var(--color-text);
+    pointer-events: none;
+}
+
+.volume-tooltip--below {
+    transform: translate(-50%, 8px);
+}
+
+.volume-tooltip__date {
+    font-size: .75rem;
+    color: var(--color-text-secondary);
+}
+
+.volume-chart__date {
+    padding-top: 2px;
+
+    font-size: .65rem;
+    color: var(--color-text-secondary);
+}
+
+/* На плашке столбцы уже, чтобы последние даты помещались целиком. */
+.user-exercise-card .volume-chart__column {
+    flex-basis: 30px;
+}

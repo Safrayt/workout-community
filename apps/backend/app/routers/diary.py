@@ -29,6 +29,7 @@ from app.diary_scheme import (
     diary_scheme_exercise_ids,
     normalize_diary_scheme,
 )
+from app.exercise_stats import empty_volume, scheme_volume
 from app.files import UPLOAD_ROOT, delete_image, save_image
 from app.models import User
 from app.models_notification import NotificationType
@@ -46,6 +47,8 @@ from app.routers.programs import (
 )
 from app.workout_weather import temperature_for_entry
 from app.models_diary import (
+    ExerciseStatsRead,
+    ExerciseWorkoutRead,
     MuscleLoadRead,
     ActivityMapMarker,
     Comment,
@@ -483,52 +486,14 @@ def get_activity_map(
     return list(markers.values())
 
 
-# Самый длинный период для карты мышц (месяц с запасом): запрос читает записи
-# и справочники, ограничиваем окно, чтобы он не превращался в выгрузку всего
-# дневника.
-MUSCLE_LOAD_MAX_DAYS = 31
-
-
-@router.get("/muscle-load", response_model=MuscleLoadRead)
-def get_muscle_load(
-    user_id: int,
-    date_from: date_type,
-    date_to: date_type,
-    session: Session = Depends(get_session),
-    viewer: Optional[User] = Depends(get_optional_current_user),
-) -> MuscleLoadRead:
+def _exercise_ids_by_entry(
+    session: Session, entries: list[WorkoutEntry]
+) -> dict[int, set[str]]:
     """
-    Какие мышцы нагружал пользователь за период [date_from, date_to]
-    (включительно) — для карты мышц на странице профиля. Считается по
-    записям дневника: упражнения из базы в схеме тренировки самой записи, а
-    если её нет — в выбранной схеме программы (по версии, на которой
-    записана тренировка), и в выполненных комплексах, привязанных к записи.
-    Записи без схемы и комплексов ничего не дают.
-
-    Приватность та же, что у списка записей: закрытый дневник виден только
-    владельцу, а записи «только мне» — только владельцу и администратору.
+    Какие упражнения из базы были в каждой записи: из схемы самой записи, а
+    если её нет — из выбранной схемы программы (по версии, на которой
+    записана тренировка), плюс из выполненных комплексов, привязанных к записи.
     """
-    if date_to < date_from or (date_to - date_from).days >= MUSCLE_LOAD_MAX_DAYS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Период должен быть от 1 до {MUSCLE_LOAD_MAX_DAYS} дней",
-        )
-
-    owner = _get_target_user_or_404(user_id, session)
-    _check_diary_visible(owner, viewer)
-
-    entries = [
-        entry
-        for entry in session.exec(
-            select(WorkoutEntry).where(
-                WorkoutEntry.user_id == user_id,
-                WorkoutEntry.date >= date_from,
-                WorkoutEntry.date <= date_to,
-            )
-        ).all()
-        if _is_private_record_visible(entry.user_id, entry.is_private, viewer)
-    ]
-
     exercise_ids_by_entry: dict[int, set[str]] = {
         entry.id: set() for entry in entries if entry.id is not None
     }
@@ -585,6 +550,107 @@ def get_muscle_load(
             exercise_ids_by_entry[completion.diary_entry_id].update(
                 complexes[completion.complex_id]
             )
+
+    return exercise_ids_by_entry
+
+
+@router.get("/exercise-stats", response_model=List[ExerciseStatsRead])
+def get_exercise_stats(
+    user_id: int,
+    session: Session = Depends(get_session),
+    viewer: Optional[User] = Depends(get_optional_current_user),
+) -> List[ExerciseStatsRead]:
+    """
+    Упражнения из тренировочных записей пользователя и объём по каждой
+    записи — для раздела «Мои упражнения». Первыми идут те, что выполнялись
+    позже всего. Приватность та же, что у списка записей.
+    """
+    owner = _get_target_user_or_404(user_id, session)
+    _check_diary_visible(owner, viewer)
+
+    entries = sorted(
+        (
+            entry
+            for entry in session.exec(
+                select(WorkoutEntry).where(WorkoutEntry.user_id == user_id)
+            ).all()
+            if _is_private_record_visible(entry.user_id, entry.is_private, viewer)
+        ),
+        key=lambda entry: (entry.date, entry.id),
+    )
+    exercise_ids_by_entry = _exercise_ids_by_entry(session, entries)
+    workouts: dict[str, list[ExerciseWorkoutRead]] = {}
+
+    for entry in entries:
+        volumes = scheme_volume(entry.scheme)
+
+        for exercise_id in sorted(exercise_ids_by_entry[entry.id]):
+            workouts.setdefault(exercise_id, []).append(
+                ExerciseWorkoutRead(
+                    entry_id=entry.id,
+                    date=entry.date,
+                    title=entry.title,
+                    **volumes.get(exercise_id, empty_volume()),
+                )
+            )
+
+    return [
+        ExerciseStatsRead(exercise_id=exercise_id, workouts=items)
+        for exercise_id, items in sorted(
+            workouts.items(),
+            key=lambda pair: (pair[1][-1].date, len(pair[1])),
+            reverse=True,
+        )
+    ]
+
+
+# Самый длинный период для карты мышц (месяц с запасом): запрос читает записи
+# и справочники, ограничиваем окно, чтобы он не превращался в выгрузку всего
+# дневника.
+MUSCLE_LOAD_MAX_DAYS = 31
+
+
+@router.get("/muscle-load", response_model=MuscleLoadRead)
+def get_muscle_load(
+    user_id: int,
+    date_from: date_type,
+    date_to: date_type,
+    session: Session = Depends(get_session),
+    viewer: Optional[User] = Depends(get_optional_current_user),
+) -> MuscleLoadRead:
+    """
+    Какие мышцы нагружал пользователь за период [date_from, date_to]
+    (включительно) — для карты мышц на странице профиля. Считается по
+    записям дневника: упражнения из базы в схеме тренировки самой записи, а
+    если её нет — в выбранной схеме программы (по версии, на которой
+    записана тренировка), и в выполненных комплексах, привязанных к записи.
+    Записи без схемы и комплексов ничего не дают.
+
+    Приватность та же, что у списка записей: закрытый дневник виден только
+    владельцу, а записи «только мне» — только владельцу и администратору.
+    """
+    if date_to < date_from or (date_to - date_from).days >= MUSCLE_LOAD_MAX_DAYS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Период должен быть от 1 до {MUSCLE_LOAD_MAX_DAYS} дней",
+        )
+
+    owner = _get_target_user_or_404(user_id, session)
+    _check_diary_visible(owner, viewer)
+
+    entries = [
+        entry
+        for entry in session.exec(
+            select(WorkoutEntry).where(
+                WorkoutEntry.user_id == user_id,
+                WorkoutEntry.date >= date_from,
+                WorkoutEntry.date <= date_to,
+            )
+        ).all()
+        if _is_private_record_visible(entry.user_id, entry.is_private, viewer)
+    ]
+
+    exercise_ids_by_entry = _exercise_ids_by_entry(session, entries)
 
     all_exercise_ids = set().union(*exercise_ids_by_entry.values())
     target: set[str] = set()

@@ -110,6 +110,16 @@ export const router = createBrowserRouter([
         lazy: lazyPage(() => import("../pages/UserDiary/UserDiary")),
       },
       {
+        path: "u/:username/exercises",
+        handle: { title: ({ username }) => `Упражнения — ${username}` } satisfies RouteHandle,
+        lazy: lazyPage(() => import("../pages/UserExercises/UserExercises")),
+      },
+      {
+        path: "u/:username/exercises/:exerciseId",
+        handle: { title: ({ username }) => `Статистика упражнения — ${username}` } satisfies RouteHandle,
+        lazy: lazyPage(() => import("../pages/UserExerciseStats/UserExerciseStats")),
+      },
+      {
         path: "u/:username/events",
         handle: { title: ({ username }) => `События — ${username}` } satisfies RouteHandle,
         lazy: lazyPage(() => import("../pages/UserEvents/UserEvents")),

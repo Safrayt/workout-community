@@ -28,6 +28,7 @@ import type { NewWorkoutEntryPhoto } from "../types/newWorkoutEntry";
 import type { HomeActivityMarker } from "../types/homeActivityMarker";
 import type { MuscleLoad } from "../types/muscleLoad";
 import type { MuscleGroupKey } from "../types/exercise";
+import type { ExerciseStats } from "../types/exerciseStats";
 
 // =====================================================================
 // Записи тренировок
@@ -429,4 +430,58 @@ export async function downloadDiaryExport(): Promise<void> {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+}
+
+type ApiExerciseStats = {
+    exercise_id: string;
+    workouts: {
+        entry_id: number;
+        date: string;
+        title: string;
+        sets: number;
+        reps: number;
+        seconds: number;
+        best_set_reps: number;
+        best_set_seconds: number;
+        max_added_weight_kg: number | null;
+        loads: {
+            weight_kg: number;
+            sets: number;
+            reps: number;
+            seconds: number;
+        }[];
+    }[];
+};
+
+/**
+ * Упражнения из тренировочных записей пользователя с объёмом по каждой
+ * записи; первыми — выполнявшиеся позже всего. Закрытый дневник — 403.
+ */
+export async function getExerciseStats(
+    userId: string
+): Promise<ExerciseStats[]> {
+    const data = await apiFetch<ApiExerciseStats[]>(
+        `/diary/exercise-stats${buildQuery({ user_id: userId })}`
+    );
+
+    return data.map((item) => ({
+        exerciseId: item.exercise_id,
+        workouts: item.workouts.map((workout) => ({
+            entryId: String(workout.entry_id),
+            date: workout.date,
+            title: workout.title,
+            sets: workout.sets,
+            reps: workout.reps,
+            seconds: workout.seconds,
+            bestSetReps: workout.best_set_reps,
+            bestSetSeconds: workout.best_set_seconds,
+            maxAddedWeightKg: workout.max_added_weight_kg ?? undefined,
+            loads: workout.loads.map((load) => ({
+                weightKg: load.weight_kg,
+                sets: load.sets,
+                reps: load.reps,
+                seconds: load.seconds,
+            })),
+        })),
+    }));
 }

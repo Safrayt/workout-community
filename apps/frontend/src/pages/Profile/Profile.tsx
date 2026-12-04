@@ -10,6 +10,7 @@ import ProfileStats from "../../components/ProfileStats/ProfileStats";
 import ProfileActivity from "../../components/ProfileActivity/ProfileActivity";
 import ProfileMuscleLoad from "../../components/ProfileMuscleLoad/ProfileMuscleLoad";
 import ProfilePrograms from "../../components/ProfilePrograms/ProfilePrograms";
+import ProfileExercises from "../../components/ProfileExercises/ProfileExercises";
 import ProfileComplexes from "../../components/ProfileComplexes/ProfileComplexes";
 import AchievementCard from "../../components/AchievementCard/AchievementCard";
 import WorkoutEntryCard from "../../components/WorkoutEntryCard/WorkoutEntryCard";
@@ -314,6 +315,27 @@ export default function Profile() {
                     canViewDiary ? (
                         <ProfileMuscleLoad
                             userId={user.id}
+                            isOwnProfile={isOwnProfile}
+                        />
+                    ) : (
+                        <div className="profile-empty">
+                            <p>
+                                Пользователь закрыл свой дневник от посторонних.
+                            </p>
+                        </div>
+                    )
+                }
+            </InfoSection>
+
+            <InfoSection
+                title={isOwnProfile ? "Мои упражнения" : "Упражнения"}
+                className="profile-section"
+            >
+                {
+                    canViewDiary ? (
+                        <ProfileExercises
+                            userId={user.id}
+                            nickname={user.nickname}
                             isOwnProfile={isOwnProfile}
                         />
                     ) : (

@@ -373,6 +373,42 @@ class ActivityMapMarker(SQLModel):
     last_activity_at: UtcDatetime
 
 
+class ExerciseLoadRead(SQLModel):
+    """Объём упражнения с одной и той же нагрузкой."""
+
+    # Дополнительный вес — положительный, помощь — отрицательная,
+    # 0 — свой вес.
+    weight_kg: float
+    sets: int
+    reps: int
+    seconds: int
+
+
+class ExerciseWorkoutRead(SQLModel):
+    """Одна тренировочная запись, в которой было упражнение."""
+
+    entry_id: int
+    date: date_type
+    title: str
+
+    # Объём по схеме записи (app/exercise_stats.py). Нули — упражнение в
+    # тренировке было (схема программы, комплекс), но результат не записан.
+    sets: int
+    reps: int
+    seconds: int
+    best_set_reps: int
+    best_set_seconds: int
+    max_added_weight_kg: Optional[float] = None
+    # Тот же объём в разбивке по нагрузке, по возрастанию веса.
+    loads: List[ExerciseLoadRead]
+
+
+class ExerciseStatsRead(SQLModel):
+    exercise_id: str
+    # По возрастанию даты.
+    workouts: List[ExerciseWorkoutRead]
+
+
 class MuscleLoadRead(SQLModel):
     """
     Мышцы, которые нагружал пользователь за период — по записям его
