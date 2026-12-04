@@ -1,15 +1,13 @@
 import { Link } from "react-router-dom";
 
 import Section from "../../components/ui/Section/Section";
-import InfoSection from "../../components/ui/InfoSection/InfoSection";
 import Button from "../../components/ui/Button/Button";
-import UserExerciseCard from "../../components/UserExerciseCard/UserExerciseCard";
 import UserExercisesGuard from "../../components/UserExercisesGuard/UserExercisesGuard";
+import UserExerciseSections from "../../components/UserExerciseSections/UserExerciseSections";
 
 import "../../styles/components/profile.css";
 import "../../styles/components/user-exercises.css";
 
-import { movementTypes } from "../../constants/movementTypes";
 import { joinWithExercises } from "../../utils/userExercises";
 
 /** /u/:username/exercises — все упражнения из тренировочных записей
@@ -35,36 +33,10 @@ export default function UserExercises() {
                             <Button variant="outline">К профилю</Button>
                         </Link>
 
-                        {movementTypes.map((type) => {
-                            const group = items.filter(
-                                (item) => item.exercise.movementType === type.key
-                            );
-
-                            return (
-                                <InfoSection
-                                    key={type.key}
-                                    title={`${type.label} (${group.length})`}
-                                    className="profile-section"
-                                >
-                                    {group.length === 0 ? (
-                                        <div className="profile-empty">
-                                            <p>Пока нет упражнений этого типа.</p>
-                                        </div>
-                                    ) : (
-                                        <div className="user-exercises-grid">
-                                            {group.map((item) => (
-                                                <UserExerciseCard
-                                                    key={item.exercise.id}
-                                                    exercise={item.exercise}
-                                                    stats={item.stats}
-                                                    nickname={user.nickname}
-                                                />
-                                            ))}
-                                        </div>
-                                    )}
-                                </InfoSection>
-                            );
-                        })}
+                        <UserExerciseSections
+                            items={items}
+                            nickname={user.nickname}
+                        />
                     </Section>
                 );
             }}

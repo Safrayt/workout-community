@@ -51,6 +51,13 @@ def test_volume_counts_reps_seconds_and_weight():
         )
     )
 
+    set_rows = volume[PULLUPS].pop("set_rows")
+
+    # Нулевой подход в разбивку не попадает.
+    assert [(r["count"], r["reps"], r["weight_kg"], r["rest"]) for r in set_rows] == [
+        (3, 10, 0, 60),
+        (1, 14, 5, 60),
+    ]
     assert volume[PULLUPS] == {
         "sets": 4,
         "reps": 44,
@@ -108,6 +115,9 @@ def test_stats_are_grouped_by_exercise_and_ordered_by_date(client, session):
 
     assert [item["exercise_id"] for item in data] == [PULLUPS, DIPS]
     assert [w["reps"] for w in data[0]["workouts"]] == [5, 16]
+    assert data[0]["workouts"][1]["set_rows"] == [
+        {"count": 2, "reps": 8, "seconds": 0, "weight_kg": 0, "rest": 60}
+    ]
 
 
 def test_program_scheme_gives_exercise_without_volume(client, session):

@@ -33,15 +33,42 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-4);
 }
 
-.user-exercise-stats__periods {
+.user-exercise-stats__toolbar .user-exercise-stats__filter {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.user-exercise-stats__filter-label {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+}
+
+.user-exercise-stats__options {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+}
 
-    margin-bottom: var(--space-4);
+.user-exercise-stats__toolbar {
+    margin-bottom: var(--space-2);
+}
+
+.user-exercise-stats > .user-exercises-back {
+    margin-top: var(--space-3);
+}
+
+.user-exercise-stats .profile-stats {
+    grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 640px) {
+    .user-exercise-stats .profile-stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
 }
 
 .user-exercise-stats__chart {
@@ -53,28 +80,9 @@
     overflow: hidden;
 }
 
-.user-exercise-stats__table {
-    overflow-x: auto;
-}
+.user-exercises-found {
+    margin: 0 0 var(--space-3);
 
-.user-exercise-stats__table table {
-    width: 100%;
-    border-collapse: collapse;
-}
-
-.user-exercise-stats__table th,
-.user-exercise-stats__table td {
-    padding: var(--space-2) var(--space-3);
-
-    text-align: left;
-    border-bottom: 1px solid var(--color-border);
-}
-
-@media (max-width: 640px) {
-    .user-exercise-stats__table th,
-    .user-exercise-stats__table td {
-        padding: var(--space-2) var(--space-1);
-
-        font-size: var(--font-size-sm);
-    }
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
 }

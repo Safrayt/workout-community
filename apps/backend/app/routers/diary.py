@@ -590,6 +590,7 @@ def get_exercise_stats(
                     entry_id=entry.id,
                     date=entry.date,
                     title=entry.title,
+                    time_of_day=entry.time_of_day,
                     **volumes.get(exercise_id, empty_volume()),
                 )
             )

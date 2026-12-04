@@ -3,7 +3,8 @@ import "../../styles/components/profile-stats.css";
 export type ProfileStatItem = {
     key: string;
 
-    value: number;
+    /** Строка — когда значения нет («—»). */
+    value: number | string;
 
     label: string;
 };

@@ -1,0 +1,37 @@
+.profile-volume {
+    height: 320px;
+    min-width: 0;
+}
+
+/* Типов движения несколько, поэтому фон графика нейтральный. */
+.profile-volume .volume-chart {
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--color-text) 3%, white);
+}
+
+.volume-tooltip__type {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.volume-tooltip__list {
+    margin: var(--space-1) 0;
+    padding: var(--space-1) 0 0;
+    list-style: none;
+
+    border-top: 1px solid var(--color-border);
+
+    font-size: .75rem;
+}
+
+.volume-tooltip__list li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.volume-tooltip__total {
+    font-size: .75rem;
+    font-weight: 700;
+}

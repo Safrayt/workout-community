@@ -7,6 +7,7 @@ import ActionGroup from "../../components/ui/ActionGroup/ActionGroup";
 
 import ProfileHeader from "../../components/ProfileHeader/ProfileHeader";
 import ProfileStats from "../../components/ProfileStats/ProfileStats";
+import ProfileVolume from "../../components/ProfileVolume/ProfileVolume";
 import ProfileActivity from "../../components/ProfileActivity/ProfileActivity";
 import ProfileMuscleLoad from "../../components/ProfileMuscleLoad/ProfileMuscleLoad";
 import ProfilePrograms from "../../components/ProfilePrograms/ProfilePrograms";
@@ -306,6 +307,26 @@ export default function Profile() {
             </InfoSection>
 
             <ProfileStats items={statsItems} />
+
+            <InfoSection
+                title="Тренировочный объём"
+                className="profile-section"
+            >
+                {
+                    canViewDiary ? (
+                        <ProfileVolume
+                            userId={user.id}
+                            isOwnProfile={isOwnProfile}
+                        />
+                    ) : (
+                        <div className="profile-empty">
+                            <p>
+                                Пользователь закрыл свой дневник от посторонних.
+                            </p>
+                        </div>
+                    )
+                }
+            </InfoSection>
 
             <InfoSection
                 title="Нагруженные мышцы"

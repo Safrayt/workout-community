@@ -28,7 +28,10 @@ import type { NewWorkoutEntryPhoto } from "../types/newWorkoutEntry";
 import type { HomeActivityMarker } from "../types/homeActivityMarker";
 import type { MuscleLoad } from "../types/muscleLoad";
 import type { MuscleGroupKey } from "../types/exercise";
-import type { ExerciseStats } from "../types/exerciseStats";
+import type {
+    ExerciseStats,
+    ExerciseWorkout,
+} from "../types/exerciseStats";
 
 // =====================================================================
 // Записи тренировок
@@ -438,6 +441,14 @@ type ApiExerciseStats = {
         entry_id: number;
         date: string;
         title: string;
+        time_of_day: ExerciseWorkout["timeOfDay"] | null;
+        set_rows: {
+            count: number;
+            reps: number;
+            seconds: number;
+            weight_kg: number;
+            rest: number | null;
+        }[];
         sets: number;
         reps: number;
         seconds: number;
@@ -453,13 +464,29 @@ type ApiExerciseStats = {
     }[];
 };
 
+const pendingExerciseStats = new Map<string, Promise<ExerciseStats[]>>();
+
 /**
  * Упражнения из тренировочных записей пользователя с объёмом по каждой
  * записи; первыми — выполнявшиеся позже всего. Закрытый дневник — 403.
+ *
+ * Статистику одновременно просят несколько блоков профиля — пока запрос
+ * идёт, они получают его же, а не отправляют свой.
  */
-export async function getExerciseStats(
-    userId: string
-): Promise<ExerciseStats[]> {
+export function getExerciseStats(userId: string): Promise<ExerciseStats[]> {
+    let request = pendingExerciseStats.get(userId);
+
+    if (!request) {
+        request = fetchExerciseStats(userId).finally(() =>
+            pendingExerciseStats.delete(userId)
+        );
+        pendingExerciseStats.set(userId, request);
+    }
+
+    return request;
+}
+
+async function fetchExerciseStats(userId: string): Promise<ExerciseStats[]> {
     const data = await apiFetch<ApiExerciseStats[]>(
         `/diary/exercise-stats${buildQuery({ user_id: userId })}`
     );
@@ -470,6 +497,14 @@ export async function getExerciseStats(
             entryId: String(workout.entry_id),
             date: workout.date,
             title: workout.title,
+            timeOfDay: workout.time_of_day ?? undefined,
+            setRows: workout.set_rows.map((row) => ({
+                count: row.count,
+                reps: row.reps,
+                seconds: row.seconds,
+                weightKg: row.weight_kg,
+                rest: row.rest ?? undefined,
+            })),
             sets: workout.sets,
             reps: workout.reps,
             seconds: workout.seconds,

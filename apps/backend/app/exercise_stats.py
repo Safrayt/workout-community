@@ -23,6 +23,7 @@ def empty_volume() -> dict:
         "best_set_seconds": 0,
         "max_added_weight_kg": None,
         "loads": [],
+        "set_rows": [],
     }
 
 
@@ -95,6 +96,15 @@ def scheme_volume(scheme: Optional[dict]) -> dict[str, dict]:
                 volume["best_set_seconds"] = max(volume["best_set_seconds"], seconds)
 
                 weight = _signed_weight(row)
+                volume["set_rows"].append(
+                    {
+                        "count": count,
+                        "reps": reps,
+                        "seconds": seconds,
+                        "weight_kg": weight,
+                        "rest": row.get("rest"),
+                    }
+                )
                 _add_load(
                     volume["loads"], weight, count, count * reps, count * seconds
                 )

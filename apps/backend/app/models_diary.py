@@ -384,12 +384,25 @@ class ExerciseLoadRead(SQLModel):
     seconds: int
 
 
+class ExerciseSetRowRead(SQLModel):
+    """count одинаковых подходов, как они записаны в схеме."""
+
+    count: int
+    reps: int
+    seconds: int
+    # Как в ExerciseLoadRead.
+    weight_kg: float
+    # Пауза после подхода, секунды; None — не указана.
+    rest: Optional[int] = None
+
+
 class ExerciseWorkoutRead(SQLModel):
     """Одна тренировочная запись, в которой было упражнение."""
 
     entry_id: int
     date: date_type
     title: str
+    time_of_day: Optional[TimeOfDay] = None
 
     # Объём по схеме записи (app/exercise_stats.py). Нули — упражнение в
     # тренировке было (схема программы, комплекс), но результат не записан.
@@ -401,6 +414,8 @@ class ExerciseWorkoutRead(SQLModel):
     max_added_weight_kg: Optional[float] = None
     # Тот же объём в разбивке по нагрузке, по возрастанию веса.
     loads: List[ExerciseLoadRead]
+    # Подходы в порядке выполнения.
+    set_rows: List[ExerciseSetRowRead]
 
 
 class ExerciseStatsRead(SQLModel):

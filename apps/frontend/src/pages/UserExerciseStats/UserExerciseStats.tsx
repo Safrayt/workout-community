@@ -8,6 +8,8 @@ import ProfileStats from "../../components/ProfileStats/ProfileStats";
 import ExerciseVolumeChart from "../../components/ExerciseVolumeChart/ExerciseVolumeChart";
 import UserExercisesGuard from "../../components/UserExercisesGuard/UserExercisesGuard";
 import PeriodSlider from "../../components/PeriodSlider/PeriodSlider";
+import ExerciseRecords from "../../components/ExerciseRecords/ExerciseRecords";
+import ExerciseHistory from "../../components/ExerciseHistory/ExerciseHistory";
 
 import "../../styles/components/profile.css";
 import "../../styles/components/user-exercises.css";
@@ -17,10 +19,14 @@ import {
     movementTypeColors,
     movementTypeLabels,
 } from "../../constants/movementTypes";
-import { getWorkoutEntryPath } from "../../utils/diaryPaths";
+import { getRecords, getRecordsSource } from "../../utils/exerciseRecords";
+import {
+    filterByVariant,
+    VARIANTS,
+    type Variant,
+} from "../../utils/exerciseVariants";
 import { getUserExercisesPath } from "../../utils/exercisePaths";
 import {
-    formatFullDate,
     getVolumeMetric,
     getVolumePoints,
 } from "../../utils/exerciseStats";
@@ -68,6 +74,8 @@ export default function UserExerciseStats() {
     // сохраняется: окно заканчивается той же датой.
     const [offset, setOffset] = useState(0);
     const days = PERIODS.find((item) => item.key === period)?.days ?? null;
+    // Действует на всю страницу: сводку, график, рекорды и историю.
+    const [variant, setVariant] = useState<Variant>("all");
 
     return (
         <UserExercisesGuard title="Статистика упражнения">
@@ -97,14 +105,15 @@ export default function UserExerciseStats() {
                 const metric = getVolumeMetric(all);
                 const unit = metric === "reps" ? "Повторений" : "Секунд";
                 const view = getWindow(all, days, offset);
+                const selected = filterByVariant(all, variant);
                 const workouts = view
-                    ? all.filter(
+                    ? selected.filter(
                           (item) => item.date >= view.from && item.date <= view.to
                       )
-                    : all;
+                    : selected;
                 const scaleMax = Math.max(
                     0,
-                    ...getVolumePoints(all, metric).map((point) => point.value)
+                    ...getVolumePoints(selected, metric).map((point) => point.value)
                 );
                 const points = getVolumePoints(workouts, metric);
                 const total = sum(workouts.map((item) => item[metric]));
@@ -116,25 +125,25 @@ export default function UserExerciseStats() {
                             : item.bestSetSeconds
                     )
                 );
-                const weight = Math.max(
-                    0,
-                    ...workouts.map((item) => item.maxAddedWeightKg ?? 0)
-                );
-
+                // Неизвестный результат — «—», а не ноль.
+                const known = workouts.filter((item) => item[metric] > 0).length;
                 const tiles = [
                     { key: "workouts", value: workouts.length, label: "Тренировок" },
-                    { key: "sets", value: sum(workouts.map((item) => item.sets)), label: "Подходов" },
-                    { key: "total", value: total, label: `${unit} всего` },
-                    { key: "best", value: best, label: `${unit} в лучшем подходе` },
+                    { key: "total", value: known ? total : "—", label: `${unit} всего` },
                     {
                         key: "average",
-                        value: points.length ? Math.round(total / points.length) : 0,
-                        label: `${unit} в среднем за день`,
+                        value: known ? Math.round(total / known) : "—",
+                        label: `${unit} в среднем за тренировку`,
                     },
-                    ...(weight
-                        ? [{ key: "weight", value: weight, label: "Макс. доп. вес, кг" }]
-                        : []),
+                    { key: "best", value: best || "—", label: `${unit} в лучшем подходе` },
                 ];
+
+                // Рекорды — за всё время: период и прокрутка на них не влияют.
+                const source = getRecordsSource(all, variant);
+                const records = getRecords(source.workouts, metric);
+                const recordsVariant = VARIANTS.find(
+                    (item) => item.key === source.variant && item.key !== "all"
+                )?.label.toLowerCase();
 
                 return (
                     <Section title={exercise.name}>
@@ -155,38 +164,72 @@ export default function UserExerciseStats() {
                                 </Link>
                             </p>
 
+                            {back}
+
                             <div className="user-exercise-stats__toolbar">
-                                {back}
+                                <div
+                                    className="user-exercise-stats__filter"
+                                    role="group"
+                                    aria-label="Период"
+                                >
+                                    <span className="user-exercise-stats__filter-label">
+                                        Период
+                                    </span>
+                                    <div className="user-exercise-stats__options">
+                                        {PERIODS.map((item) => (
+                                            <Button
+                                                key={item.key}
+                                                type="button"
+                                                variant={item.key === period ? "primary" : "outline"}
+                                                aria-pressed={item.key === period}
+                                                onClick={() => setPeriod(item.key)}
+                                            >
+                                                {item.label}
+                                            </Button>
+                                        ))}
+                                    </div>
+                                </div>
 
                                 <div
-                                    className="user-exercise-stats__periods"
+                                    className="user-exercise-stats__filter"
                                     role="group"
-                                    aria-label="Период статистики"
+                                    aria-label="Вариант выполнения"
                                 >
-                                    {PERIODS.map((item) => (
-                                        <Button
-                                            key={item.key}
-                                            type="button"
-                                            variant={item.key === period ? "primary" : "outline"}
-                                            aria-pressed={item.key === period}
-                                            onClick={() => setPeriod(item.key)}
-                                        >
-                                            {item.label}
-                                        </Button>
-                                    ))}
+                                    <span className="user-exercise-stats__filter-label">
+                                        Вариант выполнения
+                                    </span>
+                                    <div className="user-exercise-stats__options">
+                                        {VARIANTS.map((item) => (
+                                            <Button
+                                                key={item.key}
+                                                type="button"
+                                                variant={item.key === variant ? "primary" : "outline"}
+                                                aria-pressed={item.key === variant}
+                                                disabled={
+                                                    item.key !== "all" &&
+                                                    filterByVariant(all, item.key).length === 0
+                                                }
+                                                onClick={() => setVariant(item.key)}
+                                            >
+                                                {item.label}
+                                            </Button>
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
+
+                            <ProfileStats items={tiles} />
 
                             <div className="user-exercise-stats__chart">
                                 <ExerciseVolumeChart
                                     // Новый отрезок дат — подсказка прежнего не остаётся.
-                                    key={view ? view.from : "all"}
+                                    key={`${variant}:${view ? view.from : "all"}`}
                                     points={points}
                                     metric={metric}
                                     scaleMax={scaleMax}
                                     emptyText={
                                         workouts.length === 0
-                                            ? "За этот период тренировок с упражнением нет"
+                                            ? "За этот период таких тренировок нет"
                                             : undefined
                                     }
                                 />
@@ -200,38 +243,26 @@ export default function UserExerciseStats() {
                                 />
                             )}
 
-                            <ProfileStats items={tiles} />
+                            {records.length > 0 && (
+                                <InfoSection
+                                    title={`Личные рекорды за всё время${recordsVariant ? ` · ${recordsVariant}` : ""}`}
+                                    className="profile-section"
+                                >
+                                    <ExerciseRecords records={records} nickname={user.nickname} />
+                                </InfoSection>
+                            )}
 
                             <InfoSection title="История" className="profile-section">
                                 {workouts.length === 0 ? (
-                                    <p>За этот период тренировок с упражнением нет.</p>
+                                    <p>За этот период таких тренировок нет.</p>
                                 ) : (
-                                    <div className="user-exercise-stats__table">
-                                        <table>
-                                            <thead>
-                                                <tr>
-                                                    <th>Дата</th>
-                                                    <th>Тренировка</th>
-                                                    <th>Подходов</th>
-                                                    <th>{unit}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {[...workouts].reverse().map((item) => (
-                                                    <tr key={item.entryId}>
-                                                        <td>{formatFullDate(item.date)}</td>
-                                                        <td>
-                                                            <Link to={getWorkoutEntryPath(user.nickname, item.entryId)}>
-                                                                {item.title}
-                                                            </Link>
-                                                        </td>
-                                                        <td>{item.sets || "—"}</td>
-                                                        <td>{item[metric] || "—"}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
+                                    <ExerciseHistory
+                                        // Новый отбор — список снова с начала.
+                                        key={`${variant}:${period}:${offset}`}
+                                        workouts={workouts}
+                                        metric={metric}
+                                        nickname={user.nickname}
+                                    />
                                 )}
                             </InfoSection>
                         </div>
