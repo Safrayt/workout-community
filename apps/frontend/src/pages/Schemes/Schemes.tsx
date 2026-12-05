@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import Select from "../../components/ui/Select/Select";
 import Button from "../../components/ui/Button/Button";
 import SchemeCard from "../../components/SchemeCard/SchemeCard";
+import SchemeSeriesSection from "../../components/SchemeSeriesCard/SchemeSeriesSection";
+import { schemesCountLabel } from "../../utils/schemeSeries";
 
 import "../../styles/components/schemes-page.css";
 
@@ -110,73 +112,90 @@ export default function Schemes() {
                 в дневнике.
             </p>
 
-            <div className="schemes-page__filters">
-                <Select
-                    id="scheme-category-filter"
-                    label="Категория"
-                    value={effectiveCategory}
-                    onChange={(event) =>
-                        setCategory(event.target.value as SchemeCategory)
-                    }
-                    options={visibleCategories}
-                    hideEmptyOption
-                />
+            <SchemeSeriesSection />
 
-                <Select
-                    id="scheme-sort"
-                    label="Сортировка"
-                    value={sort}
-                    onChange={(event) =>
-                        setSort(event.target.value as SchemeSort)
+            <section
+                className="schemes-page__catalog"
+                aria-labelledby="all-schemes-title"
+            >
+                <div className="schemes-page__section-header">
+                    <h2 id="all-schemes-title">Все схемы</h2>
+
+                    {
+                        !isLoading && !result?.failed && (
+                            <span>{schemesCountLabel(schemes.length)}</span>
+                        )
                     }
-                    options={sortOptions}
-                    hideEmptyOption
-                />
+                </div>
+
+                <div className="schemes-page__filters">
+                    <Select
+                        id="scheme-category-filter"
+                        label="Категория"
+                        value={effectiveCategory}
+                        onChange={(event) =>
+                            setCategory(event.target.value as SchemeCategory)
+                        }
+                        options={visibleCategories}
+                        hideEmptyOption
+                    />
+
+                    <Select
+                        id="scheme-sort"
+                        label="Сортировка"
+                        value={sort}
+                        onChange={(event) =>
+                            setSort(event.target.value as SchemeSort)
+                        }
+                        options={sortOptions}
+                        hideEmptyOption
+                    />
+
+                    {
+                        user && (
+                            <label className="schemes-page__favorites">
+                                <input
+                                    type="checkbox"
+                                    checked={favoritesOnly}
+                                    onChange={(event) =>
+                                        setFavoritesOnly(event.target.checked)
+                                    }
+                                />
+                                Избранные
+                            </label>
+                        )
+                    }
+                </div>
 
                 {
-                    user && (
-                        <label className="schemes-page__favorites">
-                            <input
-                                type="checkbox"
-                                checked={favoritesOnly}
-                                onChange={(event) =>
-                                    setFavoritesOnly(event.target.checked)
-                                }
-                            />
-                            Избранные
-                        </label>
+                    isLoading ? (
+                        <p className="schemes-page__loading">Загрузка схем…</p>
+                    ) : result?.failed ? (
+                        <p className="schemes-page__error">
+                            Не удалось загрузить схемы. Попробуйте обновить
+                            страницу.
+                        </p>
+                    ) : schemes.length === 0 ? (
+                        <p className="schemes-page__empty">
+                            {
+                                effectiveFavorites
+                                    ? "В избранном по этим фильтрам схем нет."
+                                    : effectiveCategory === "mine"
+                                      ? "У вас пока нет своих схем."
+                                      : "Схем по выбранным фильтрам не найдено."
+                            }
+                        </p>
+                    ) : (
+                        <div className="schemes-page__grid">
+                            {
+                                schemes.map((scheme) => (
+                                    <SchemeCard key={scheme.id} scheme={scheme} />
+                                ))
+                            }
+                        </div>
                     )
                 }
-            </div>
-
-            {
-                isLoading ? (
-                    <p className="schemes-page__loading">Загрузка схем…</p>
-                ) : result?.failed ? (
-                    <p className="schemes-page__error">
-                        Не удалось загрузить схемы. Попробуйте обновить
-                        страницу.
-                    </p>
-                ) : schemes.length === 0 ? (
-                    <p className="schemes-page__empty">
-                        {
-                            effectiveFavorites
-                                ? "В избранном по этим фильтрам схем нет."
-                                : effectiveCategory === "mine"
-                                  ? "У вас пока нет своих схем."
-                                  : "Схем по выбранным фильтрам не найдено."
-                        }
-                    </p>
-                ) : (
-                    <div className="schemes-page__grid">
-                        {
-                            schemes.map((scheme) => (
-                                <SchemeCard key={scheme.id} scheme={scheme} />
-                            ))
-                        }
-                    </div>
-                )
-            }
+            </section>
         </div>
     );
 }

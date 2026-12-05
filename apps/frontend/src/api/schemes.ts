@@ -13,7 +13,7 @@ import type {
     SchemeSort,
 } from "../types/libraryScheme";
 
-type ApiLibraryScheme = {
+export type ApiLibraryScheme = {
     id: number;
     author_id: number;
     author_nickname: string;
@@ -38,7 +38,7 @@ type ApiLibrarySchemeUse = {
     created_at: string;
 };
 
-function mapApiLibraryScheme(api: ApiLibraryScheme): LibraryScheme {
+export function mapApiLibraryScheme(api: ApiLibraryScheme): LibraryScheme {
     const id = String(api.id);
 
     return {

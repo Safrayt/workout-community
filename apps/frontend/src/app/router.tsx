@@ -345,6 +345,41 @@ export const router = createBrowserRouter([
           handle: { title: "Схемы", description: "Тренировочные схемы для воркаута и калистеники: публичные и личные, с прохождением по таймерам и историей выполнения.", guest: [] } satisfies RouteHandle,
       },
       {
+          // Серии схем: просмотр открыт и гостям, управление — администратору.
+          path: "schemes/series",
+          lazy: lazyPage(() => import("../pages/SchemeSeriesList/SchemeSeriesList")),
+          handle: { title: "Серии схем", guest: [] } satisfies RouteHandle,
+      },
+      {
+          path: "schemes/series/create",
+          handle: { title: "Новая серия" } satisfies RouteHandle,
+          lazy: lazyPage(
+              () => import("../pages/SchemeSeriesForm/SchemeSeriesForm"),
+              (Page) => (
+                  <RequireAdmin redirectTo="/schemes">
+                      <Page />
+                  </RequireAdmin>
+              )
+          ),
+      },
+      {
+          path: "schemes/series/:id",
+          lazy: lazyPage(() => import("../pages/SchemeSeriesDetails/SchemeSeriesDetails")),
+          handle: { guest: [] } satisfies RouteHandle,
+      },
+      {
+          path: "schemes/series/:id/edit",
+          handle: { title: "Редактирование серии" } satisfies RouteHandle,
+          lazy: lazyPage(
+              () => import("../pages/SchemeSeriesForm/SchemeSeriesForm"),
+              (Page) => (
+                  <RequireAdmin redirectTo="/schemes">
+                      <Page />
+                  </RequireAdmin>
+              )
+          ),
+      },
+      {
           path: "schemes/create",
           handle: { title: "Новая схема" } satisfies RouteHandle,
           lazy: lazyPage(() => import("../pages/SchemeCreate/SchemeCreate")),

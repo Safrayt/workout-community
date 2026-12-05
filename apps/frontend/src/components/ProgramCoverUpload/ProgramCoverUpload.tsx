@@ -8,11 +8,19 @@ type ProgramCoverUploadProps = {
     coverUrl: string;
 
     onChange: (coverUrl: string) => void;
+
+    /** Подпись картинки: компонент используется и для обложек серий. */
+    alt?: string;
+
+    /** Совет по формату картинки под полем загрузки. */
+    formatHint?: string;
 };
 
 export default function ProgramCoverUpload({
     coverUrl,
     onChange,
+    alt = "Обложка программы",
+    formatHint = "горизонтальный, 16:9",
 }: ProgramCoverUploadProps) {
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -51,7 +59,7 @@ export default function ProgramCoverUpload({
                     <div className="program-cover-upload__preview">
                         <img
                             src={coverUrl}
-                            alt="Обложка программы"
+                            alt={alt}
                             className="program-cover-upload__image"
                         />
 
@@ -94,7 +102,7 @@ export default function ProgramCoverUpload({
             }
 
             <p className="program-cover-upload__hint">
-                Можно не добавлять. Желательный формат — горизонтальный, 16:9.
+                Можно не добавлять. Желательный формат — {formatHint}.
             </p>
         </div>
     );

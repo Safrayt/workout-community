@@ -14,6 +14,7 @@ from app.files import delete_image, save_image
 from app.models import User
 from app.models_diary import WorkoutEntry
 from app.models_exercise import ExerciseDB
+from app.models_scheme_series import SchemeSeriesItem
 from app.models_scheme import (
     MAX_SCHEME_NAME_LENGTH,
     SCHEME_IMAGE_SUBFOLDER,
@@ -442,7 +443,7 @@ def delete_scheme(
 
 def delete_scheme_row(row: SchemeDB, session: Session) -> None:
     """
-    Убирает схему вместе с избранным. Записи дневника остаются: у них
+    Убирает схему вместе с избранным и местом в сериях. Записи дневника остаются: у них
     хранится своя копия схемы и название, а ссылка просто обнуляется.
     Не коммитит — это делает вызывающий код.
     """
@@ -456,6 +457,11 @@ def delete_scheme_row(row: SchemeDB, session: Session) -> None:
         select(SchemeFavorite).where(SchemeFavorite.scheme_id == row.id)
     ).all():
         session.delete(favorite)
+
+    for item in session.exec(
+        select(SchemeSeriesItem).where(SchemeSeriesItem.scheme_id == row.id)
+    ).all():
+        session.delete(item)
 
     session.flush()
     session.delete(row)

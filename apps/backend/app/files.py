@@ -50,7 +50,7 @@ def ensure_upload_dirs() -> None:
     """Создаёт подпапки для загрузок, если их ещё нет."""
     for subfolder in (
         "playgrounds", "events", "workout_entries", "diary_notes", "programs",
-        "exercises", "articles", "program-descriptions", "scheme-descriptions",
+        "exercises", "articles", "program-descriptions", "scheme-descriptions", "scheme-series",
     ):
         (UPLOAD_ROOT / subfolder).mkdir(parents=True, exist_ok=True)
 
