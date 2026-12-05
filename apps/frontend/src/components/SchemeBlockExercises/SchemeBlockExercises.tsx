@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 
 import ExerciseSearchBox from "../ExerciseSearchBox/ExerciseSearchBox";
+import { useResolvedItems } from "../../hooks/useExerciseMaxes";
 
 // Свёрнутое упражнение выглядит как на готовой странице — стили общие.
 import "../../styles/components/program-scheme-content.css";
@@ -58,8 +59,10 @@ function SetRowEditor({
     onKindChange,
     onCopy,
     onRemove,
+    exerciseId,
 }: {
     row: ProgramSetRow;
+    exerciseId: string | undefined;
     number: number;
     maxCount: number;
     showRest: boolean;
@@ -92,6 +95,7 @@ function SetRowEditor({
 
             <SetFields
                 row={row}
+                exerciseId={exerciseId}
                 lockedInterval={lockedInterval}
                 onChange={onChange}
                 onKindChange={onKindChange}
@@ -208,6 +212,7 @@ function ExerciseCard({
     onChange: (item: ProgramBlockItem) => void;
 }) {
     const rows = item.rows ?? [];
+    const [shownItem] = useResolvedItems([item]);
     const [isNoteOpen, setIsNoteOpen] = useState(false);
     const [isReplacing, setIsReplacing] = useState(false);
 
@@ -330,6 +335,7 @@ function ExerciseCard({
                                     <SetRowEditor
                                         key={rowIndex}
                                         row={row}
+                                        exerciseId={item.kind === "exercise" ? item.exerciseId : undefined}
                                         number={rowIndex + 1}
                                         maxCount={MAX_ROUNDS - total + row.count}
                                         showRest={
@@ -423,7 +429,7 @@ function ExerciseCard({
                     ) : (
                         <>
                             <RowsPreview
-                                rows={rows}
+                                rows={shownItem.rows ?? []}
                                 hideLastRest={rows[rows.length - 1]?.count === 1}
                             />
 

@@ -104,6 +104,8 @@ MAX_ROUNDS = 50
 MAX_REST_SECONDS = 3600
 MAX_TARGET_REPS = 999
 MAX_TARGET_SECONDS = 3600
+# «% от максимума»: коэффициент в процентах (50 — это «максимум × 0,5»).
+MAX_TARGET_PERCENT = 1000
 
 
 class ProgramSchemeMode(str, enum.Enum):
@@ -126,6 +128,10 @@ class ProgramTargetKind(str, enum.Enum):
     # — как у комплекса). Повторения считаются всегда (reps — примерное
     # число повторений за интервал).
     emom = "emom"
+    # «% от максимума»: value — коэффициент в процентах (50 — «максимум ×
+    # 0,5»). Сами повторения (или секунды) считаются при показе из
+    # статистики того, кто смотрит схему; в записи дневника такой цели нет.
+    percent_max = "percent_max"
 
 
 class ProgramBlockOrder(str, enum.Enum):
@@ -166,11 +172,12 @@ class ProgramItemTarget(SQLModel):
 
     @model_validator(mode="after")
     def _check_value(self) -> "ProgramItemTarget":
-        limit = (
-            MAX_TARGET_REPS
-            if self.kind in (ProgramTargetKind.reps, ProgramTargetKind.max)
-            else MAX_TARGET_SECONDS
-        )
+        if self.kind in (ProgramTargetKind.reps, ProgramTargetKind.max):
+            limit = MAX_TARGET_REPS
+        elif self.kind == ProgramTargetKind.percent_max:
+            limit = MAX_TARGET_PERCENT
+        else:
+            limit = MAX_TARGET_SECONDS
 
         if not 1 <= self.value <= limit:
             raise ValueError(

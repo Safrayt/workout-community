@@ -103,6 +103,7 @@ def scheme_volume(scheme: Optional[dict]) -> dict[str, dict]:
                         "seconds": seconds,
                         "weight_kg": weight,
                         "rest": row.get("rest"),
+                        "is_amrap": kind == "amrap",
                     }
                 )
                 _add_load(

@@ -27,7 +27,7 @@ import { resolveMediaUrl } from "../media";
 // types/program.ts) и просто хранится бэкендом, не пересчитывается.
 
 export type ApiProgramItemTarget = {
-    kind: "reps" | "seconds" | "max" | "amrap" | "emom";
+    kind: "reps" | "seconds" | "max" | "amrap" | "emom" | "percent_max";
     value: number;
     with_reps?: boolean;
     reps?: number | null;

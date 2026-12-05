@@ -5,6 +5,7 @@ import type {
     ProgramScheme,
 } from "../types/program";
 
+import { formatPercentMax } from "./percentLabel";
 import { pluralizeRu } from "./pluralize";
 import { DIARY_SCHEME_ID } from "./schemeRecord";
 import { getSetRowsProblems, hasSetRows } from "./schemeRows";
@@ -24,6 +25,8 @@ export const MAX_ROUNDS = 50;
 export const MAX_REST_SECONDS = 3600;
 export const MAX_TARGET_REPS = 999;
 export const MAX_TARGET_SECONDS = 3600;
+// «% от максимума»: коэффициент в процентах.
+export const MAX_TARGET_PERCENT = 1000;
 
 export function isAutoScheme(scheme: ProgramScheme): boolean {
     return scheme.mode === "auto";
@@ -138,6 +141,16 @@ export function formatTarget(target: ProgramItemTarget | undefined): string {
 
     if (target.kind === "max") {
         return "Максимум";
+    }
+
+    if (target.kind === "percent_max") {
+        return formatPercentMax(target.value);
+    }
+
+    if (target.percent !== undefined) {
+        const plain = formatTarget({ kind: target.kind, value: target.value });
+
+        return `${plain} (${formatPercentMax(target.percent)})`;
     }
 
     if (target.kind === "amrap") {

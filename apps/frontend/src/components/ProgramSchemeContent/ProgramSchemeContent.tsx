@@ -11,6 +11,7 @@ import SchemeRounds from "./SchemeRounds";
 import type { ProgramBlockItem, ProgramScheme } from "../../types/program";
 
 import { useExercises } from "../../context/ExerciseContext";
+import { useResolvedScheme } from "../../hooks/useExerciseMaxes";
 import { muscleGroupLabels } from "../../constants/muscleGroups";
 import { movementTypeLabels } from "../../constants/movementTypes";
 import { getComplexMuscles } from "../../utils/complexMuscles";
@@ -49,11 +50,13 @@ type ProgramSchemeContentProps = {
  * схемы остаётся открытой); свои упражнения автора — обычный текст.
  */
 export default function ProgramSchemeContent({
-    scheme,
+    scheme: source,
     showMuscles = true,
     isRecord = false,
 }: ProgramSchemeContentProps) {
     const { exercises, isLoading } = useExercises();
+    // «% от максимума» — с числами того, кто смотрит.
+    const { scheme } = useResolvedScheme(source);
 
     const exerciseById = useMemo(
         () => new Map(exercises.map((exercise) => [exercise.id, exercise])),

@@ -12,6 +12,7 @@ import WorkoutEntryScheme from "../WorkoutEntryScheme/WorkoutEntryScheme";
 import type { ProgramScheme } from "../../types/program";
 import type { LibraryScheme } from "../../types/libraryScheme";
 import { listFavoriteSchemes } from "../../api/schemes";
+import { useExerciseMaxes } from "../../hooks/useExerciseMaxes";
 import {
     canUseAsTemplate,
     hasExercises,
@@ -200,6 +201,8 @@ export default function WorkoutEntryForm({
     // Избранные схемы из раздела «Схемы» — для подстановки в схему записи.
     // Не загрузились — раздел «Схема» просто работает без этого выбора.
     const [favoriteSchemes, setFavoriteSchemes] = useState<LibraryScheme[]>([]);
+    // Для схем с «% от максимума»: при подстановке доли становятся числами.
+    const { maxes } = useExerciseMaxes(true);
 
     useEffect(() => {
         let cancelled = false;
@@ -367,7 +370,7 @@ export default function WorkoutEntryForm({
             return;
         }
 
-        const next = schemeFromTemplate(selected);
+        const next = schemeFromTemplate(selected, maxes);
         const signature = schemeSignature(next);
 
         if (
@@ -416,7 +419,7 @@ export default function WorkoutEntryForm({
             return;
         }
 
-        const next = schemeFromTemplate(picked.scheme);
+        const next = schemeFromTemplate(picked.scheme, maxes);
         const signature = schemeSignature(next);
 
         if (

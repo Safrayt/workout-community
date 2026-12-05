@@ -19,6 +19,7 @@ import {
 import { usePageMeta } from "../../hooks/usePageMeta";
 import { useAuth } from "../../context/CurrentUserContext";
 import { useExercises } from "../../context/ExerciseContext";
+import { useResolvedScheme } from "../../hooks/useExerciseMaxes";
 import {
     movementTypeColors,
     movementTypeLabels,
@@ -88,6 +89,9 @@ export default function SchemeDetails() {
     const uses = isLoading ? [] : (result?.uses ?? []);
 
     usePageMeta(scheme ? scheme.name : undefined);
+
+    // Картинка скачивается с теми же числами, что на странице.
+    const { scheme: ownScheme } = useResolvedScheme(scheme?.scheme);
 
     if (isLoading) {
         return <p className="program-scheme-details__loading">Загрузка…</p>;
@@ -182,7 +186,7 @@ export default function SchemeDetails() {
         );
 
         downloadSchemeAsImage(
-            scheme.scheme,
+            ownScheme ?? scheme.scheme,
             scheme.name,
             undefined,
             (exerciseId) => nameById.get(exerciseId) ?? "Упражнение недоступно",

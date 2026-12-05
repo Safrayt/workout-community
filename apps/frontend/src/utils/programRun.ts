@@ -1,6 +1,7 @@
 import type {
     ProgramBlock,
     ProgramBlockItem,
+    ProgramItemTarget,
     ProgramScheme,
     ProgramTargetKind,
 } from "../types/program";
@@ -90,6 +91,12 @@ export type RunTogetherEntry = {
 
 type SetRun = { setIndex: number; round: number };
 
+/** Число цели шага. У «% от максимума» без максимума числа нет: value там
+ *  — коэффициент, а результат человек отмечает с нуля. */
+function stepTargetValue(target: ProgramItemTarget | undefined): number {
+    return target?.kind === "percent_max" ? 0 : target?.value ?? 0;
+}
+
 /** Упражнения, которые выполняются по таймеру: секунды, AMRAP, EMOM. */
 export function isTimedKind(kind: ProgramTargetKind): boolean {
     return kind === "seconds" || kind === "amrap" || kind === "emom";
@@ -162,7 +169,7 @@ function appendRowSteps(
                         roundsAreCircles: group.length > 1,
                         item,
                         targetKind: row.target?.kind ?? "reps",
-                        targetValue: row.target?.value ?? 0,
+                        targetValue: stepTargetValue(row.target),
                         trackReps:
                             row.target?.kind === "amrap" ||
                             row.target?.kind === "emom" ||
@@ -283,7 +290,7 @@ export function buildRunSteps(scheme: ProgramScheme): RunStep[] {
                     roundsAreCircles: circles,
                     item,
                     targetKind: item.target?.kind ?? "reps",
-                    targetValue: item.target?.value ?? 0,
+                    targetValue: stepTargetValue(item.target),
                     trackReps:
                         item.target?.kind === "amrap" ||
                         item.target?.kind === "emom" ||
@@ -915,9 +922,13 @@ export function formatClock(totalSeconds: number): string {
     return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
-export function resultUnit(kind: ProgramTargetKind, value: number): string {
+export function resultUnit(
+    kind: ProgramTargetKind,
+    value: number,
+    unit?: ProgramItemTarget["unit"]
+): string {
     // «Максимум» — это повторения: результат отмечается числом.
-    return isTimedKind(kind)
+    return isTimedKind(kind) || unit === "seconds"
         ? pluralizeRu(value, ["секунда", "секунды", "секунд"])
         : pluralizeRu(value, ["повторение", "повторения", "повторений"]);
 }
@@ -969,7 +980,7 @@ function describeValues(
     // повторения: «30, 30 секунд (повторений: 12, 10)».
     const repsNote = step.trackReps ? ` (повторений: ${reps.join(", ")})` : "";
 
-    return `${values.join(", ")} ${resultUnit(step.targetKind, values[values.length - 1])}${repsNote}`;
+    return `${values.join(", ")} ${resultUnit(step.targetKind, values[values.length - 1], step.item.target?.unit)}${repsNote}`;
 }
 
 /** Подходы подряд с одним весом объединяются: «10, 10 повторений,

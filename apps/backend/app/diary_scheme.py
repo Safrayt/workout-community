@@ -123,6 +123,19 @@ def normalize_diary_scheme(raw: Optional[dict]) -> Optional[dict]:
         )
 
     targets = list(_targets(scheme))
+    legacy_targets = [
+        item.get("target") or {}
+        for block in scheme["blocks"]
+        for item in block["items"]
+    ]
+
+    if any(
+        target.get("kind") == "percent_max" for target in targets + legacy_targets
+    ):
+        raise ValueError(
+            "В записи тренировки укажите сделанные повторения или секунды, "
+            "а не долю от максимума"
+        )
 
     for index, field in zeros:
         # Ноль мог относиться к полю, которое у этого типа не хранится.

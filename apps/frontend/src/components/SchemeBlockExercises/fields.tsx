@@ -8,6 +8,10 @@ import type {
     ProgramTargetKind,
     ProgramWeightKind,
 } from "../../types/program";
+import { useExerciseMaxes } from "../../hooks/useExerciseMaxes";
+import { resolveTarget } from "../../utils/percentMax";
+import { formatTarget, MAX_TARGET_PERCENT } from "../../utils/programAuto";
+import { signedWeight } from "../../utils/schemeRows";
 import {
     MAX_TARGET_REPS,
     MAX_TARGET_SECONDS,
@@ -28,12 +32,15 @@ const KIND_OPTIONS: { value: ProgramTargetKind; label: string }[] = [
     { value: "max", label: "Максимум" },
     { value: "amrap", label: "AMRAP" },
     { value: "emom", label: "EMOM" },
+    { value: "percent_max", label: "% от Максимума" },
 ];
 
 const KIND_HINTS: Partial<Record<ProgramTargetKind, string>> = {
     max: "Во время тренировки будет показано «Максимум». Примерное число подставится при отметке результата.",
     amrap: "Как можно больше повторений, пока идёт таймер.",
     emom: "Каждый интервал начинается по таймеру, отдых входит в интервал.",
+    percent_max:
+        "Повторения (у упражнений на время — секунды) посчитаются из максимума того, кто выполняет схему: лучший подход с той же нагрузкой.",
 };
 
 const RECORD_KIND_HINTS: Partial<Record<ProgramTargetKind, string>> = {
@@ -166,14 +173,48 @@ export function ClockField({
     );
 }
 
+/** Что получится из коэффициента у того, кто сейчас редактирует схему. */
+function PercentPreview({
+    row,
+    exerciseId,
+}: {
+    row: ProgramSetRow;
+    exerciseId: string | undefined;
+}) {
+    const { maxes, isLoading } = useExerciseMaxes(exerciseId !== undefined);
+
+    if (!row.target?.value || isLoading) {
+        return null;
+    }
+
+    const max = exerciseId ? maxes.get(exerciseId) : undefined;
+    const weight = signedWeight(row);
+    const resolved = resolveTarget(row.target, max, weight);
+    const best = max?.byWeight.get(weight);
+
+    return (
+        <p className="scheme-block__hint scheme-block__percent">
+            {
+                resolved.percent !== undefined
+                    ? `У вас: максимум ${best} → ${formatTarget({ kind: resolved.kind, value: resolved.value })}`
+                    : `У вас пока нет максимума с такой нагрузкой: будет «${formatTarget(row.target)}»`
+            }
+        </p>
+    );
+}
+
 /** Тип подхода, цель, подсчёт повторений и вес. */
 export function SetFields({
     row,
+    exerciseId,
     lockedInterval,
     onChange,
     onKindChange,
 }: {
     row: ProgramSetRow;
+
+    /** Упражнение из базы; у своего (текстом) его нет. */
+    exerciseId: string | undefined;
 
     /** EMOM «все вместе»: интервал задаётся в другом месте. */
     lockedInterval: boolean;
@@ -206,7 +247,11 @@ export function SetFields({
                     }
                 >
                     {
-                        KIND_OPTIONS.map((option) => (
+                        // В записи дневника только сделанное — доли
+                        // там не бывает.
+                        KIND_OPTIONS.filter(
+                            (option) => !isRecord || option.value !== "percent_max"
+                        ).map((option) => (
                             <option key={option.value} value={option.value}>
                                 {option.label}
                             </option>
@@ -216,7 +261,29 @@ export function SetFields({
             </Field>
 
             {
-                isTimed ? (
+                kind === "percent_max" ? (
+                    <Field label="Коэффициент">
+                        <NumberField
+                            label="Коэффициент от максимума, например 0,5 или 2"
+                            value={
+                                row.target?.value === undefined
+                                    ? undefined
+                                    : row.target.value / 100
+                            }
+                            min={0.01}
+                            max={MAX_TARGET_PERCENT / 100}
+                            decimal
+                            onChange={(value) =>
+                                setTarget({
+                                    value:
+                                        value === undefined
+                                            ? undefined
+                                            : Math.round(value * 100),
+                                })
+                            }
+                        />
+                    </Field>
+                ) : isTimed ? (
                     lockedInterval ? (
                         <Field label="Интервал">
                             <span className="scheme-block__locked">общий, задан выше</span>
@@ -328,6 +395,12 @@ export function SetFields({
                             onChange={(weightKg) => onChange({ ...row, weightKg })}
                         />
                     </Field>
+                )
+            }
+
+            {
+                kind === "percent_max" && (
+                    <PercentPreview row={row} exerciseId={exerciseId} />
                 )
             }
         </>

@@ -14,6 +14,7 @@ import "../../styles/components/program-scheme-run.css";
 import { useExercises } from "../../context/ExerciseContext";
 import { usePageMeta } from "../../hooks/usePageMeta";
 import { useProgramScheme } from "../../hooks/useProgramScheme";
+import { useResolvedPlan } from "../../hooks/useResolvedPlan";
 import { buildActualScheme } from "../../utils/actualScheme";
 import { useWakeLock } from "../../hooks/useWakeLock";
 import type { Complex } from "../../types/complex";
@@ -259,7 +260,8 @@ function ResultField({
                         <Stepper
                             value={value}
                             ariaLabel={
-                                isTimedKind(step.targetKind)
+                                isTimedKind(step.targetKind) ||
+                                step.item.target?.unit === "seconds"
                                     ? "Сколько секунд выполнялось"
                                     : "Сколько повторений сделано"
                             }
@@ -267,7 +269,7 @@ function ResultField({
                         />
 
                         <p className="program-scheme-run__result-unit">
-                            {resultUnit(step.targetKind, value)}
+                            {resultUnit(step.targetKind, value, step.item.target?.unit)}
                         </p>
                     </>
                 )
@@ -617,7 +619,9 @@ function WorkScreen({
 
                         <p className="program-scheme-run__target-note">
                             {
-                                step.targetKind === "max"
+                                step.targetKind === "percent_max"
+                                    ? "Вашего максимума здесь ещё нет — сделайте, сколько получится, и впишите результат"
+                                    : step.targetKind === "max"
                                     ? "Сделайте свой максимум"
                                     : isEmom
                                       ? "Каждый подход — отсчёт с этого времени, таймер перезапускается сам"
@@ -1612,8 +1616,9 @@ export default function ProgramSchemeRun() {
             ),
         [programId, loadedVersionId, original, location.state]
     );
+    const resolved = useResolvedPlan(plan);
 
-    if (data.status === "loading") {
+    if (data.status === "loading" || resolved.isLoading) {
         return <p className="program-scheme-run__message">Загрузка…</p>;
     }
 
@@ -1656,7 +1661,9 @@ export default function ProgramSchemeRun() {
         );
     }
 
-    const { scheme, steps, isAdjusted } = plan;
+    const scheme = resolved.scheme!;
+    const { steps } = resolved;
+    const { isAdjusted } = plan;
 
     return (
         <div className="program-scheme-run">

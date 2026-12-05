@@ -448,6 +448,7 @@ type ApiExerciseStats = {
             seconds: number;
             weight_kg: number;
             rest: number | null;
+            is_amrap?: boolean;
         }[];
         sets: number;
         reps: number;
@@ -504,6 +505,7 @@ async function fetchExerciseStats(userId: string): Promise<ExerciseStats[]> {
                 seconds: row.seconds,
                 weightKg: row.weight_kg,
                 rest: row.rest ?? undefined,
+                isAmrap: row.is_amrap || undefined,
             })),
             sets: workout.sets,
             reps: workout.reps,

@@ -19,6 +19,8 @@ export type ExerciseSetRow = {
     weightKg: number;
     /** Пауза после подхода, секунды. */
     rest?: number;
+    /** Повторения за время AMRAP. */
+    isAmrap?: boolean;
 };
 
 /** Одна тренировочная запись, в которой было упражнение. */

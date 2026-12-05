@@ -7,6 +7,7 @@ import "../../styles/components/scheme-block-exercises.css";
 import "../../styles/components/program-structure-editor.css";
 import "../../styles/components/workout-entry-scheme.css";
 
+import { useExerciseMaxes } from "../../hooks/useExerciseMaxes";
 import type { ProgramScheme } from "../../types/program";
 import type { LibraryScheme } from "../../types/libraryScheme";
 import {
@@ -19,6 +20,7 @@ import {
     schemeFromTemplate,
     schemeSignature,
 } from "../../utils/diaryScheme";
+import { hasPercentTargets } from "../../utils/percentMax";
 import { upgradeScheme } from "../../utils/schemeEdit";
 
 type WorkoutEntrySchemeProps = {
@@ -67,7 +69,10 @@ export default function WorkoutEntryScheme({
         programScheme && canUseAsTemplate(programScheme)
             ? programScheme
             : undefined;
-    const template = source ? schemeFromTemplate(source) : undefined;
+    const { maxes, isLoading } = useExerciseMaxes(hasPercentTargets(source));
+    // Пока максимумы грузятся, подставлять нечего.
+    const template =
+        source && !isLoading ? schemeFromTemplate(source, maxes) : undefined;
     const sourceName = source?.name.trim();
 
     const isUntouched = isUntouchedTemplate(scheme, schemeTemplate);

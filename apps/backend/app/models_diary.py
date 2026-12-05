@@ -394,6 +394,9 @@ class ExerciseSetRowRead(SQLModel):
     weight_kg: float
     # Пауза после подхода, секунды; None — не указана.
     rest: Optional[int] = None
+    # Повторения набраны за время AMRAP: в максимум для «% от максимума»
+    # такой подход не идёт.
+    is_amrap: bool = False
 
 
 class ExerciseWorkoutRead(SQLModel):

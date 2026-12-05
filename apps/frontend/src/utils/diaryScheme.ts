@@ -1,6 +1,7 @@
 import { generateLocalId } from "../api/mappers/program";
 import type { ProgramBlock, ProgramScheme } from "../types/program";
 
+import { toRecordScheme, type ExerciseMaxes } from "./percentMax";
 import { upgradeScheme } from "./schemeEdit";
 import { DIARY_SCHEME_ID, DIARY_SCHEME_NAME } from "./schemeRecord";
 import { getSetupProblems, isStoredScheme, runnableScheme } from "./schemeSetup";
@@ -37,9 +38,12 @@ export function canUseAsTemplate(source: ProgramScheme): boolean {
 
 /** Копия схемы программы для записи: комплексы с новыми id, без
  *  описания и примечаний к самой схеме. */
-export function schemeFromTemplate(source: ProgramScheme): ProgramScheme {
+export function schemeFromTemplate(
+    source: ProgramScheme,
+    maxes: ExerciseMaxes
+): ProgramScheme {
     return createDiaryScheme(
-        upgradeScheme(source)
+        toRecordScheme(upgradeScheme(source), maxes)
             .blocks.filter((block) => block.items.length > 0)
             .map((block) => ({
                 ...structuredClone(block),

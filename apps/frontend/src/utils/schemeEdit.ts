@@ -315,10 +315,15 @@ function retarget(
     const isTimed = kind === "seconds" || kind === "amrap" || kind === "emom";
     const countsReps = kind === "amrap" || kind === "emom";
 
+    const isSameUnit =
+        wasTimed === isTimed &&
+        (target?.kind === "percent_max") === (kind === "percent_max");
+
     return {
         kind,
-        // Повторения и секунды — разные числа: не переносим одно в другое.
-        value: wasTimed === isTimed ? target?.value : undefined,
+        // Повторения, секунды и коэффициент — разные числа: не переносим
+        // одно в другое.
+        value: isSameUnit ? target?.value : undefined,
         ...(countsReps ? { withReps: true, reps: target?.reps } : {}),
     };
 }

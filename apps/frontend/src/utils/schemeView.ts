@@ -8,6 +8,7 @@ import type {
 
 import { getBlockSets, isEmomTogetherSet } from "./programAuto";
 import { buildRunSteps } from "./programRun";
+import { formatPercentMax } from "./percentLabel";
 import { formatRowWeight } from "./schemeRows";
 import { pluralizeRu } from "./pluralize";
 import { hasSetRows } from "./schemeRows";
@@ -61,7 +62,8 @@ function sameTarget(a?: ProgramItemTarget, b?: ProgramItemTarget): boolean {
         a?.kind === b?.kind &&
         a?.value === b?.value &&
         a?.withReps === b?.withReps &&
-        a?.reps === b?.reps
+        a?.reps === b?.reps &&
+        a?.percent === b?.percent
     );
 }
 
@@ -372,6 +374,10 @@ export function formatRowSummary(row: ProgramSetRow, isRecord = false): string {
             : `${sets} на максимум`;
     }
 
+    if (kind === "percent_max") {
+        return `${sets}: ${formatPercentMax(value)}`;
+    }
+
     if (kind === "amrap" || kind === "emom") {
         return `${sets} × ${kind.toUpperCase()} ${formatRestClock(value)}${done}`;
     }
@@ -379,7 +385,12 @@ export function formatRowSummary(row: ProgramSetRow, isRecord = false): string {
     const unit: [string, string, string] =
         kind === "reps" ? REPS_FORMS : ["секунда", "секунды", "секунд"];
 
-    return `${sets} × ${value} ${pluralizeRu(value, unit)}${done}`;
+    const source =
+        target!.percent !== undefined
+            ? ` (${formatPercentMax(target!.percent)})`
+            : "";
+
+    return `${sets} × ${value} ${pluralizeRu(value, unit)}${done}${source}`;
 }
 
 export { formatRowWeight };

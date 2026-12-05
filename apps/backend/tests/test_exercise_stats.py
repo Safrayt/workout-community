@@ -116,7 +116,14 @@ def test_stats_are_grouped_by_exercise_and_ordered_by_date(client, session):
     assert [item["exercise_id"] for item in data] == [PULLUPS, DIPS]
     assert [w["reps"] for w in data[0]["workouts"]] == [5, 16]
     assert data[0]["workouts"][1]["set_rows"] == [
-        {"count": 2, "reps": 8, "seconds": 0, "weight_kg": 0, "rest": 60}
+        {
+            "count": 2,
+            "reps": 8,
+            "seconds": 0,
+            "weight_kg": 0,
+            "rest": 60,
+            "is_amrap": False,
+        }
     ]
 
 

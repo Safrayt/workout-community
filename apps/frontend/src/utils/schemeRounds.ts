@@ -1,5 +1,6 @@
 import type { ProgramSetRow } from "../types/program";
 
+import { formatCoefficient } from "./percentLabel";
 import { pluralizeRu } from "./pluralize";
 import {
     formatRestClock,
@@ -86,6 +87,8 @@ function formatCell(
                   ? formatSeconds(target.value!) + done
                   : target.kind === "max"
                     ? "макс."
+                    : target.kind === "percent_max"
+                      ? `макс. × ${formatCoefficient(target.value!)}`
                     : `${target.kind.toUpperCase()} ${formatRestClock(target.value!)}${done}`;
     }
 
@@ -238,6 +241,9 @@ export function buildRoundTable(
                 : kinds.has("reps")
                   ? "Числа без подписи — повторения."
                   : "",
+            sets.flat().some((row) => row.target?.percent !== undefined)
+                ? "Числа посчитаны от вашего максимума."
+                : "",
         ]
             .filter(Boolean)
             .join(" "),

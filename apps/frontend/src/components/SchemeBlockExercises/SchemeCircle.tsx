@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useResolvedItems } from "../../hooks/useExerciseMaxes";
 import type { ProgramBlockItem, ProgramSetRow } from "../../types/program";
 import { MAX_REST_SECONDS, MAX_ROUNDS } from "../../utils/programAuto";
 import {
@@ -211,6 +212,7 @@ function CircleExercise({
 
 /** Что делает одно упражнение в открытом круге. */
 function RoundExercise({
+    exerciseId,
     name,
     nextName,
     row,
@@ -222,6 +224,7 @@ function RoundExercise({
     onKindChange,
     onRepeat,
 }: {
+    exerciseId: string | undefined;
     name: string;
 
     /** Следующее упражнение круга; нет — это последнее. */
@@ -253,6 +256,7 @@ function RoundExercise({
                     <>
                         <SetFields
                             row={row}
+                            exerciseId={exerciseId}
                             lockedInterval={lockedInterval}
                             onChange={onChange}
                             onKindChange={onKindChange}
@@ -337,7 +341,8 @@ export default function SchemeCircle({
     const { items } = group;
     const isRecord = useIsRecord();
     const kindHints = useKindHints();
-    const table = buildCircleTable(items, isTogether, isRecord);
+    const shownItems = useResolvedItems(items);
+    const table = buildCircleTable(shownItems, isTogether, isRecord);
     const sets = items.map((item) => expandRows(item.rows ?? []));
     const total = countRounds(group);
     const totals = items.map(countSets);
@@ -497,7 +502,7 @@ export default function SchemeCircle({
                                         isOpen && (
                                             <div className="scheme-block__round-editor">
                                                 {
-                                                    items.map((_item, index) => {
+                                                    items.map((member, index) => {
                                                         const row = sets[index][round];
                                                         const isLastItem = index === lastIndex;
                                                         const hideRest = isTogether && !isLastItem;
@@ -512,6 +517,11 @@ export default function SchemeCircle({
                                                         return (
                                                             <RoundExercise
                                                                 key={`${group.keys[index]}:${round}`}
+                                                                exerciseId={
+                                                                    member.kind === "exercise"
+                                                                        ? member.exerciseId
+                                                                        : undefined
+                                                                }
                                                                 name={names[index] || "Без названия"}
                                                                 nextName={
                                                                     isLastItem

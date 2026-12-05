@@ -1,5 +1,6 @@
 import type { ProgramScheme } from "../types/program";
 
+import { restorePercentTargets } from "./percentMax";
 import { getAutoSchemeProblems } from "./programAuto";
 import {
     buildRunSteps,
@@ -80,7 +81,10 @@ export function isAdjustedScheme(
     scheme: ProgramScheme,
     original: ProgramScheme
 ): boolean {
-    const own = stableStringify(runnableScheme(scheme).blocks);
+    // У начатого прохождения доли уже заменены числами.
+    const own = stableStringify(
+        runnableScheme(restorePercentTargets(scheme)).blocks
+    );
 
     return [original, upgradeScheme(original)].every(
         (source) => own !== stableStringify(runnableScheme(source).blocks)

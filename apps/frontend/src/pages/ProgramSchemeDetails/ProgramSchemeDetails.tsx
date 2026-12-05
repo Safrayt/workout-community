@@ -17,6 +17,7 @@ import type {
 
 import { useAuth } from "../../context/CurrentUserContext";
 import { useExercises } from "../../context/ExerciseContext";
+import { useResolvedScheme } from "../../hooks/useExerciseMaxes";
 import {
     movementTypeColors,
     movementTypeLabels,
@@ -124,6 +125,9 @@ export default function ProgramSchemeDetails() {
             : undefined
     );
 
+    // Картинка скачивается с теми же числами, что на странице.
+    const { scheme: ownScheme } = useResolvedScheme(found?.scheme);
+
     if (isLoading) {
         return <p className="program-scheme-details__loading">Загрузка…</p>;
     }
@@ -175,7 +179,7 @@ export default function ProgramSchemeDetails() {
         );
 
         downloadSchemeAsImage(
-            scheme,
+            ownScheme ?? scheme,
             program!.title,
             version!.versionNumber,
             // Подпись для удалённого из базы упражнения — как на странице.

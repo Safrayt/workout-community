@@ -7,6 +7,7 @@ import "../../styles/components/program-scheme-run.css";
 
 import { libraryRunIds, useLibraryScheme } from "../../hooks/useLibraryScheme";
 import { usePageMeta } from "../../hooks/usePageMeta";
+import { useResolvedPlan } from "../../hooks/useResolvedPlan";
 import { planRun } from "../../utils/planRun";
 
 /**
@@ -36,8 +37,9 @@ export default function SchemeRun() {
             ),
         [original, location.state]
     );
+    const resolved = useResolvedPlan(plan);
 
-    if (data.status === "loading") {
+    if (data.status === "loading" || resolved.isLoading) {
         return <p className="program-scheme-run__message">Загрузка…</p>;
     }
 
@@ -78,8 +80,8 @@ export default function SchemeRun() {
                 ids={libraryRunIds(librarySchemeData.id)}
                 programTitle={librarySchemeData.name}
                 sectionName={undefined}
-                scheme={plan.scheme}
-                steps={plan.steps}
+                scheme={resolved.scheme!}
+                steps={resolved.steps}
                 backTo={schemePath}
                 librarySchemeId={librarySchemeData.id}
                 keepsScheme

@@ -41,6 +41,14 @@ function actualTarget(
     const kind = planned?.kind ?? "reps";
     const countedReps = clamp(reps, MAX_TARGET_REPS);
 
+    // «% от максимума», для которого максимума не было: в запись идёт
+    // сделанное.
+    if (kind === "percent_max") {
+        return planned?.unit === "seconds"
+            ? { kind: "seconds", value: clamp(result, MAX_TARGET_SECONDS) }
+            : { kind: "max", value: clamp(result, MAX_TARGET_REPS) };
+    }
+
     if (kind === "reps" || kind === "max") {
         return { kind, value: clamp(result, MAX_TARGET_REPS) };
     }

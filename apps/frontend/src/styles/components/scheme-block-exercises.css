@@ -99,6 +99,16 @@
     margin-left: auto;
 }
 
+/* «% от Максимума»: что получится — отдельной строкой под полями. */
+.scheme-block__percent {
+    flex-basis: 100%;
+    order: 1;
+}
+
+.scheme-block__percent ~ .scheme-block__row-actions {
+    order: 2;
+}
+
 .scheme-block__field {
     display: flex;
     flex-direction: column;
