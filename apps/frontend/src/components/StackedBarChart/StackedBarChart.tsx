@@ -27,6 +27,15 @@ export type BarColumn = {
     value: number;
     /** Снизу вверх. */
     segments: BarSegment[];
+    /** Подпись и подсказка всего столбца — когда его можно выбрать. */
+    ariaLabel?: string;
+    tooltip?: ReactNode;
+};
+
+export type BarSelection = {
+    date: string;
+    /** Без участка выбран весь столбец. */
+    segmentKey?: string;
 };
 
 export type LegendItem = {
@@ -44,6 +53,10 @@ type StackedBarChartProps = {
      *  из показанных. Нужно, чтобы при прокрутке масштаб не менялся. */
     scaleMax?: number;
     emptyText: string;
+    selected?: BarSelection;
+    /** Если передан, выбираются участки и столбцы целиком (нажатием
+     *  над столбцом или на дату). */
+    onSelect?: (selection: BarSelection) => void;
 };
 
 /** Наименьшая высота участка и зазор между участками (как в стилях). */
@@ -110,6 +123,8 @@ export default function StackedBarChart({
     legend,
     scaleMax,
     emptyText,
+    selected,
+    onSelect,
 }: StackedBarChartProps) {
     const [active, setActive] = useState<Active | null>(null);
     const isOpen = active !== null;
@@ -123,7 +138,9 @@ export default function StackedBarChart({
 
         const close = () => setActive(null);
         const onPointerDown = (event: PointerEvent) => {
-            if (!(event.target as Element).closest(".volume-chart__segment")) {
+            const target = event.target as Element;
+
+            if (!target.closest(".volume-chart__segment, .volume-chart__day")) {
                 close();
             }
         };
@@ -154,7 +171,9 @@ export default function StackedBarChart({
         );
     }
 
-    const max = scaleMax ?? Math.max(...columns.map((column) => column.value));
+    // Не меньше 1: у столбцов без значения высота должна быть нулевой.
+    const max =
+        scaleMax ?? Math.max(1, ...columns.map((column) => column.value));
 
     function show(element: HTMLElement, key: string, content: ReactNode, pinned: boolean) {
         setActive({
@@ -163,6 +182,15 @@ export default function StackedBarChart({
             anchor: element.getBoundingClientRect(),
             pinned,
         });
+    }
+
+    /** Подсказка столбца встаёт над его числом, а не над всей колонкой. */
+    function showColumn(button: HTMLElement, column: BarColumn, pinned: boolean) {
+        const anchor = button.parentElement?.querySelector<HTMLElement>(
+            ".volume-chart__value"
+        );
+
+        show(anchor ?? button, column.date, column.tooltip, pinned);
     }
 
     return (
@@ -174,11 +202,57 @@ export default function StackedBarChart({
             {/* row-reverse в стилях: прокрутка сразу стоит на свежих датах. */}
             <div className="volume-chart__scroll" tabIndex={0}>
                 <ol className="volume-chart__bars">
-                    {columns.map((point) => (
-                        <li key={point.date} className="volume-chart__column">
+                    {columns.map((point) => {
+                        const isSelected = selected?.date === point.date;
+                        const isWholeDay = isSelected && !selected.segmentKey;
+
+                        return (
+                        <li
+                            key={point.date}
+                            className={[
+                                "volume-chart__column",
+                                onSelect ? "is-selectable" : "",
+                                isSelected ? "is-selected" : "",
+                                isWholeDay ? "is-whole" : "",
+                            ].join(" ")}
+                        >
+                            {onSelect && (
+                                <button
+                                    type="button"
+                                    className="volume-chart__day"
+                                    aria-label={point.ariaLabel}
+                                    aria-pressed={isWholeDay}
+                                    onPointerEnter={(event) => {
+                                        if (event.pointerType === "mouse" && !active?.pinned) {
+                                            showColumn(event.currentTarget, point, false);
+                                        }
+                                    }}
+                                    onPointerLeave={() =>
+                                        setActive((current) =>
+                                            current?.pinned ? current : null
+                                        )
+                                    }
+                                    onFocus={(event) => {
+                                        if (event.currentTarget.matches(":focus-visible")) {
+                                            showColumn(event.currentTarget, point, false);
+                                        }
+                                    }}
+                                    onBlur={() => setActive(null)}
+                                    onClick={(event) => {
+                                        onSelect({ date: point.date });
+
+                                        if (active?.key === point.date && active.pinned) {
+                                            setActive(null);
+                                        } else {
+                                            showColumn(event.currentTarget, point, true);
+                                        }
+                                    }}
+                                />
+                            )}
+
                             <div className="volume-chart__track">
                                 <span className="volume-chart__value">
-                                    {point.value}
+                                    {point.value || "—"}
                                 </span>
 
                                 <div
@@ -187,10 +261,12 @@ export default function StackedBarChart({
                                         height: `${(point.value / max) * 82}%`,
                                         // Участки малого столбца не должны
                                         // наезжать на подпись.
-                                        minHeight:
+                                        minHeight: Math.max(
+                                            0,
                                             point.segments.length *
                                                 (SEGMENT_MIN_PX + SEGMENT_GAP_PX) -
-                                            SEGMENT_GAP_PX,
+                                                SEGMENT_GAP_PX
+                                        ),
                                     }}
                                 >
                                     {point.segments.map((segment) => {
@@ -204,6 +280,9 @@ export default function StackedBarChart({
                                                 className={[
                                                     "volume-chart__segment",
                                                     segment.className ?? "",
+                                                    isSelected && selected.segmentKey === segment.key
+                                                        ? "is-selected"
+                                                        : "",
                                                     isActive ? "is-active" : "",
                                                 ].join(" ")}
                                                 style={{
@@ -231,6 +310,10 @@ export default function StackedBarChart({
                                                 onClick={(event) => {
                                                     // Карточки вокруг графика не должны реагировать.
                                                     event.stopPropagation();
+                                                    onSelect?.({
+                                                        date: point.date,
+                                                        segmentKey: segment.key,
+                                                    });
 
                                                     if (isActive && active.pinned) {
                                                         setActive(null);
@@ -248,7 +331,8 @@ export default function StackedBarChart({
                                 {formatShortDate(point.date)}
                             </span>
                         </li>
-                    ))}
+                        );
+                    })}
                 </ol>
             </div>
 

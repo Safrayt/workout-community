@@ -9,20 +9,19 @@ import {
     movementTypeLabels,
     movementTypes,
 } from "../../constants/movementTypes";
-import { useExercises } from "../../context/ExerciseContext";
-import { useExerciseStats } from "../../hooks/useExerciseStats";
+import type { MovementType } from "../../types/exercise";
 import { formatFullDate } from "../../utils/exerciseStats";
 import { pluralizeRu } from "../../utils/pluralize";
-import {
-    getTrainingDays,
-    type TrainingDay,
-    type TypeVolume,
+import type {
+    TrainingDay,
+    TrainingSelection,
+    TypeVolume,
 } from "../../utils/trainingVolume";
-import { joinWithExercises } from "../../utils/userExercises";
 
 type ProfileVolumeProps = {
-    userId: string;
-    isOwnProfile: boolean;
+    days: TrainingDay[];
+    selection: TrainingSelection;
+    onSelect: (selection: TrainingSelection) => void;
 };
 
 /** Сколько упражнений перечислять в подсказке. */
@@ -75,50 +74,51 @@ function SegmentDetails({ day, volume }: { day: TrainingDay; volume: TypeVolume 
     );
 }
 
+function DayDetails({ day }: { day: TrainingDay }) {
+    return (
+        <>
+            <span className="volume-tooltip__date">
+                {formatFullDate(day.date)} · весь день
+            </span>
+
+            <strong>
+                {day.reps > 0 ? describeReps(day.reps) : "Повторений нет"}
+            </strong>
+
+            {day.types.length > 0 && (
+                <ul className="volume-tooltip__list">
+                    {day.types.map((volume) => (
+                        <li key={volume.type}>
+                            <span className="volume-tooltip__type">
+                                <span
+                                    className="volume-chart__swatch"
+                                    style={{ background: movementTypeColors[volume.type] }}
+                                />
+                                {movementTypeLabels[volume.type]}
+                            </span>
+                            <span>{volume.reps}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </>
+    );
+}
+
 /**
  * Общий тренировочный объём: повторения за каждую тренировочную дату,
- * разделённые по типам движения.
+ * разделённые по типам движения. Можно выбрать участок или весь день.
  */
 export default function ProfileVolume({
-    userId,
-    isOwnProfile,
+    days,
+    selection,
+    onSelect,
 }: ProfileVolumeProps) {
-    const { exercises, isLoading: isBaseLoading, loadError } = useExercises();
-    const stats = useExerciseStats(userId);
-
-    if (stats.error || loadError) {
-        return (
-            <div className="profile-empty">
-                <p>Не удалось загрузить объём. Попробуйте обновить страницу.</p>
-            </div>
-        );
-    }
-
-    if (!stats.data || isBaseLoading) {
-        return (
-            <div className="profile-empty">
-                <p>Загружаем…</p>
-            </div>
-        );
-    }
-
-    const days = getTrainingDays(joinWithExercises(stats.data, exercises));
-
-    if (days.length === 0) {
-        return (
-            <div className="profile-empty">
-                <p>
-                    {isOwnProfile
-                        ? "Здесь появится объём, когда в тренировочных записях будут подходы с повторениями."
-                        : "В тренировочных записях пользователя пока нет повторений."}
-                </p>
-            </div>
-        );
-    }
-
     const columns: BarColumn[] = days.map((day) => ({
         date: day.date,
         value: day.reps,
+        ariaLabel: `${formatFullDate(day.date)}, весь день: ${describeReps(day.reps)}`,
+        tooltip: <DayDetails day={day} />,
         segments: day.types.map((volume) => ({
             key: volume.type,
             value: volume.reps,
@@ -138,6 +138,13 @@ export default function ProfileVolume({
                 title="Повторения по датам тренировок"
                 columns={columns}
                 legend={movementTypes.filter((type) => usedTypes.has(type.key))}
+                selected={{ date: selection.date, segmentKey: selection.type }}
+                onSelect={({ date, segmentKey }) =>
+                    onSelect({
+                        date,
+                        type: segmentKey as MovementType | undefined,
+                    })
+                }
                 emptyText="Повторений пока нет"
             />
         </div>

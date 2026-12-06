@@ -1,206 +1,146 @@
-import { useEffect, useMemo, useState } from "react";
-
 import "../../styles/components/profile-muscle-load.css";
 
 import MuscleMap from "../MuscleMap/MuscleMap";
 import MuscleMapLegend from "../MuscleMapLegend/MuscleMapLegend";
 import Button from "../ui/Button/Button";
 
-import { getMuscleLoad } from "../../api/diary";
+import {
+    movementTypeColors,
+    movementTypeLabels,
+} from "../../constants/movementTypes";
 import { muscleGroupLabels, muscleGroups } from "../../constants/muscleGroups";
-import type { MuscleLoad } from "../../types/muscleLoad";
-import type { MuscleGroupKey } from "../../types/exercise";
-import { toLocalIsoDate } from "../../utils/yearActivity";
-
-type Period = "week" | "twoWeeks" | "month";
-
-/** Период — последние N дней, считая сегодняшний. */
-const PERIODS: { key: Period; label: string; days: number }[] = [
-    { key: "week", label: "Неделя", days: 7 },
-    { key: "twoWeeks", label: "2 недели", days: 14 },
-    { key: "month", label: "Месяц", days: 30 },
-];
+import type { MovementType, MuscleGroupKey } from "../../types/exercise";
+import { formatFullDate } from "../../utils/exerciseStats";
+import {
+    getMuscles,
+    getSelectedExercises,
+    type DayExercise,
+    type TrainingDay,
+} from "../../utils/trainingVolume";
 
 type ProfileMuscleLoadProps = {
-    userId: string;
-    isOwnProfile: boolean;
+    day: TrainingDay;
+    /** Выбранный тип движения; без него показан весь день. */
+    type?: MovementType;
+    onSelectWholeDay: () => void;
 };
 
 /** Мышцы в порядке сверху вниз по телу, как в списках упражнений. */
-function inBodyOrder(keys: MuscleGroupKey[]): MuscleGroupKey[] {
+function namesOf(keys: MuscleGroupKey[]): string {
     const set = new Set(keys);
 
-    return muscleGroups.map((group) => group.key).filter((key) => set.has(key));
-}
-
-function namesOf(keys: MuscleGroupKey[]): string {
-    return inBodyOrder(keys)
-        .map((key) => muscleGroupLabels[key])
+    return muscleGroups
+        .filter((group) => set.has(group.key))
+        .map((group) => muscleGroupLabels[group.key])
         .join(", ");
 }
 
+function describeExercise({ name, reps, seconds }: DayExercise): string {
+    const volume = [
+        reps > 0 ? `${reps} повт.` : "",
+        seconds > 0 ? `${seconds} сек.` : "",
+    ]
+        .filter(Boolean)
+        .join(", ");
+
+    return volume ? `${name} — ${volume}` : name;
+}
+
 /**
- * Карта мышц, которые пользователь нагружал за неделю, две недели или
- * месяц. Мышцы берутся из записей дневника: упражнения из базы в
- * выбранных схемах программ и в выполненных комплексах. Если ни схем, ни
- * комплексов в записях нет, карта остаётся незакрашенной.
+ * Карта мышц для выбора на графике объёма: всего тренировочного дня или
+ * одного типа движения в нём. Мышцы берутся из базы упражнений.
  */
 export default function ProfileMuscleLoad({
-    userId,
-    isOwnProfile,
+    day,
+    type,
+    onSelectWholeDay,
 }: ProfileMuscleLoadProps) {
-    const [period, setPeriod] = useState<Period>("week");
-    const [results, setResults] = useState<Partial<Record<Period, MuscleLoad>>>(
-        {}
-    );
-    const [failedPeriods, setFailedPeriods] = useState<Period[]>([]);
-
-    // Сегодня фиксируем при показе блока: вкладка может стоять открытой
-    // много часов, а период считается от дня, когда её открыли.
-    const today = useMemo(() => new Date(), []);
-
-    // Другой пользователь — другие данные.
-    useEffect(() => {
-        setResults({});
-        setFailedPeriods([]);
-    }, [userId]);
-
-    const hasResult = results[period] !== undefined;
-    const hasFailed = failedPeriods.includes(period);
-
-    useEffect(() => {
-        if (hasResult || hasFailed) {
-            return;
-        }
-
-        const days = PERIODS.find((item) => item.key === period)?.days ?? 7;
-        const from = new Date(today);
-
-        from.setDate(today.getDate() - (days - 1));
-
-        let cancelled = false;
-
-        getMuscleLoad(userId, toLocalIsoDate(from), toLocalIsoDate(today))
-            .then((load) => {
-                if (!cancelled) {
-                    setResults((current) => ({ ...current, [period]: load }));
-                }
-            })
-            .catch((error: unknown) => {
-                console.error("Не удалось загрузить карту мышц:", error);
-
-                if (!cancelled) {
-                    setFailedPeriods((current) => [...current, period]);
-                }
-            });
-
-        return () => {
-            cancelled = true;
-        };
-    }, [userId, period, today, hasResult, hasFailed]);
-
-    const load = results[period];
-    const hasMuscles =
-        load !== undefined &&
-        (load.target.length > 0 || load.auxiliary.length > 0);
-
-    function describeEmpty(current: MuscleLoad): string {
-        if (current.entriesTotal === 0) {
-            return "За этот период в дневнике нет тренировочных записей.";
-        }
-
-        return isOwnProfile
-            ? "В записях за этот период не указаны схемы программ и выполненные комплексы, поэтому мышцы определить не удалось. Укажите схему программы или комплекс в тренировочной записи, и карта закрасится."
-            : "В записях за этот период не указаны схемы программ и выполненные комплексы, поэтому мышцы определить не удалось.";
-    }
+    const exercises = getSelectedExercises(day, type);
+    const { target, auxiliary } = getMuscles(exercises);
+    const hasMuscles = target.length > 0 || auxiliary.length > 0;
 
     return (
         <div className="profile-muscle-load">
-            <div
-                className="profile-muscle-load__periods"
-                role="group"
-                aria-label="Период карты мышц"
-            >
-                {
-                    PERIODS.map((item) => (
+            <div className="profile-muscle-load__selection" aria-live="polite">
+                <strong>{formatFullDate(day.date)}</strong>
+
+                {type ? (
+                    <>
+                        <span className="profile-muscle-load__type">
+                            <span
+                                className="profile-muscle-load__swatch"
+                                style={{ background: movementTypeColors[type] }}
+                            />
+                            {movementTypeLabels[type]}
+                        </span>
+
                         <Button
-                            key={item.key}
                             type="button"
-                            variant={item.key === period ? "primary" : "outline"}
-                            aria-pressed={item.key === period}
-                            onClick={() => setPeriod(item.key)}
+                            variant="outline"
+                            onClick={onSelectWholeDay}
                         >
-                            {item.label}
+                            Весь день
                         </Button>
-                    ))
-                }
+                    </>
+                ) : (
+                    <span>Весь день</span>
+                )}
             </div>
 
-            {
-                hasFailed && !load ? (
-                    <p className="profile-muscle-load__note">
-                        Не удалось загрузить карту мышц. Попробуйте обновить
-                        страницу.
-                    </p>
-                ) : (
-                    <div className="profile-muscle-load__body">
-                        <div className="profile-muscle-load__map">
-                            <MuscleMap
-                                targetMuscles={load?.target ?? []}
-                                auxiliaryMuscles={load?.auxiliary ?? []}
+            <div className="profile-muscle-load__body">
+                <div className="profile-muscle-load__map">
+                    <MuscleMap
+                        targetMuscles={target}
+                        auxiliaryMuscles={auxiliary}
+                    />
+                </div>
+
+                <div className="profile-muscle-load__text">
+                    {hasMuscles ? (
+                        <>
+                            <MuscleMapLegend
+                                items={
+                                    auxiliary.length > 0
+                                        ? ["target", "auxiliary"]
+                                        : ["target"]
+                                }
                             />
-                        </div>
 
-                        <div className="profile-muscle-load__text">
-                            {
-                                !load ? (
-                                    <p className="profile-muscle-load__note">
-                                        Загружаем…
-                                    </p>
-                                ) : hasMuscles ? (
-                                    <>
-                                        <MuscleMapLegend
-                                            items={
-                                                load.auxiliary.length > 0
-                                                    ? ["target", "auxiliary"]
-                                                    : ["target"]
-                                            }
-                                        />
+                            <p>
+                                <strong>Целевые:</strong> {namesOf(target) || "—"}
+                            </p>
 
-                                        <p>
-                                            <strong>Целевые:</strong>{" "}
-                                            {namesOf(load.target) || "—"}
-                                        </p>
+                            {auxiliary.length > 0 && (
+                                <p>
+                                    <strong>Вспомогательные:</strong>{" "}
+                                    {namesOf(auxiliary)}
+                                </p>
+                            )}
+                        </>
+                    ) : (
+                        <p className="profile-muscle-load__note">
+                            У выбранных упражнений в базе не указаны мышцы.
+                        </p>
+                    )}
 
-                                        {
-                                            load.auxiliary.length > 0 && (
-                                                <p>
-                                                    <strong>Вспомогательные:</strong>{" "}
-                                                    {namesOf(load.auxiliary)}
-                                                </p>
-                                            )
-                                        }
+                    <p>
+                        <strong>Упражнения:</strong>
+                    </p>
 
-                                        <p className="profile-muscle-load__note">
-                                            Записей за период:{" "}
-                                            {load.entriesTotal}, из них со схемой
-                                            или комплексом: {load.entriesWithData}.
-                                            Карта складывается из мышц упражнений
-                                            выбранных схем программ и выполненных
-                                            комплексов и показывает, что они
-                                            нагружают, а не фактический объём.
-                                        </p>
-                                    </>
-                                ) : (
-                                    <p className="profile-muscle-load__note">
-                                        {describeEmpty(load)}
-                                    </p>
-                                )
-                            }
-                        </div>
-                    </div>
-                )
-            }
+                    <ul className="profile-muscle-load__exercises">
+                        {exercises.map((item) => (
+                            <li key={item.id}>{describeExercise(item)}</li>
+                        ))}
+                    </ul>
+
+                    <p className="profile-muscle-load__note">
+                        Выберите на графике объёма день (нажатие над столбцом
+                        или на дату) или отдельный участок столбца. Карта
+                        показывает, какие мышцы нагружают выбранные упражнения,
+                        а не фактический объём.
+                    </p>
+                </div>
+            </div>
         </div>
     );
 }

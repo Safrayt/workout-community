@@ -1,6 +1,16 @@
 import { movementTypes } from "../constants/movementTypes";
-import type { MovementType } from "../types/exercise";
+import type { MovementType, MuscleGroupKey } from "../types/exercise";
 import type { UserExercise } from "./userExercises";
+
+export type DayExercise = {
+    id: string;
+    name: string;
+    movementType: MovementType;
+    reps: number;
+    seconds: number;
+    targetMuscles: MuscleGroupKey[];
+    auxiliaryMuscles: MuscleGroupKey[];
+};
 
 export type TypeVolume = {
     type: MovementType;
@@ -13,66 +23,84 @@ export type TypeVolume = {
 export type TrainingDay = {
     date: string;
     reps: number;
-    /** В порядке списка типов движения; только выполнявшиеся. */
+    /** В порядке списка типов движения; только с повторениями. */
     types: TypeVolume[];
+    /** Все упражнения дня, в том числе без повторений. */
+    exercises: DayExercise[];
 };
 
-type TypeTotals = { sets: number; exercises: Map<string, { name: string; reps: number }> };
+/** Выбор на графике: весь день или один тип движения в нём. */
+export type TrainingSelection = { date: string; type?: MovementType };
+
+type DayTotals = {
+    exercises: Map<string, DayExercise>;
+    sets: Map<MovementType, number>;
+};
 
 /**
- * Общий объём повторений по датам тренировок с разбивкой по типам
- * движения. Статика (секунды) в повторения не входит; дни без повторений
- * не показываются.
+ * Тренировочные даты с общим объёмом повторений по типам движения и
+ * списком упражнений. Статика (секунды) в повторения не входит, но
+ * упражнение в списке дня остаётся — как и упражнения без записанного
+ * объёма (из программы или комплекса).
  */
 export function getTrainingDays(items: UserExercise[]): TrainingDay[] {
-    const byDate = new Map<string, Map<MovementType, TypeTotals>>();
+    const byDate = new Map<string, DayTotals>();
 
     items.forEach(({ exercise, stats }) => {
         stats.workouts.forEach((workout) => {
+            const day: DayTotals = byDate.get(workout.date) ?? {
+                exercises: new Map(),
+                sets: new Map(),
+            };
+            const previous = day.exercises.get(exercise.id);
+            let reps = 0;
+            let sets = 0;
+
             workout.loads.forEach((load) => {
-                if (load.reps <= 0) {
-                    return;
+                if (load.reps > 0) {
+                    reps += load.reps;
+                    sets += load.sets;
                 }
-
-                const types =
-                    byDate.get(workout.date) ?? new Map<MovementType, TypeTotals>();
-                const totals = types.get(exercise.movementType) ?? {
-                    sets: 0,
-                    exercises: new Map(),
-                };
-                const previous = totals.exercises.get(exercise.id);
-
-                totals.sets += load.sets;
-                totals.exercises.set(exercise.id, {
-                    name: exercise.name,
-                    reps: (previous?.reps ?? 0) + load.reps,
-                });
-                types.set(exercise.movementType, totals);
-                byDate.set(workout.date, types);
             });
+
+            day.exercises.set(exercise.id, {
+                id: exercise.id,
+                name: exercise.name,
+                movementType: exercise.movementType,
+                reps: (previous?.reps ?? 0) + reps,
+                seconds: (previous?.seconds ?? 0) + workout.seconds,
+                targetMuscles: exercise.targetMuscles,
+                auxiliaryMuscles: exercise.auxiliaryMuscles,
+            });
+            day.sets.set(
+                exercise.movementType,
+                (day.sets.get(exercise.movementType) ?? 0) + sets
+            );
+            byDate.set(workout.date, day);
         });
     });
 
     return [...byDate]
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([date, byType]) => {
+        .map(([date, day]) => {
+            const exercises = [...day.exercises.values()].sort(
+                (a, b) => b.reps - a.reps || a.name.localeCompare(b.name, "ru")
+            );
             const types = movementTypes.flatMap(({ key }) => {
-                const totals = byType.get(key);
+                const withReps = exercises.filter(
+                    (item) => item.movementType === key && item.reps > 0
+                );
 
-                if (!totals) {
+                if (withReps.length === 0) {
                     return [];
                 }
-
-                const exercises = [...totals.exercises]
-                    .map(([id, item]) => ({ id, ...item }))
-                    .sort((a, b) => b.reps - a.reps);
 
                 return [
                     {
                         type: key,
-                        reps: exercises.reduce((sum, item) => sum + item.reps, 0),
-                        sets: totals.sets,
-                        exercises,
+                        reps: withReps.reduce((sum, item) => sum + item.reps, 0),
+                        sets: day.sets.get(key) ?? 0,
+                        exercises: withReps,
                     },
                 ];
             });
@@ -81,6 +109,34 @@ export function getTrainingDays(items: UserExercise[]): TrainingDay[] {
                 date,
                 reps: types.reduce((sum, item) => sum + item.reps, 0),
                 types,
+                exercises,
             };
         });
+}
+
+/** Упражнения, попавшие в выбор. */
+export function getSelectedExercises(
+    day: TrainingDay,
+    type?: MovementType
+): DayExercise[] {
+    return type
+        ? day.exercises.filter((item) => item.movementType === type)
+        : day.exercises;
+}
+
+/** Мышцы набора упражнений. Мышца, которая хоть где-то целевая, во
+ *  вспомогательные не попадает. */
+export function getMuscles(exercises: DayExercise[]): {
+    target: MuscleGroupKey[];
+    auxiliary: MuscleGroupKey[];
+} {
+    const target = new Set(exercises.flatMap((item) => item.targetMuscles));
+    const auxiliary = new Set(
+        exercises.flatMap((item) => item.auxiliaryMuscles)
+    );
+
+    return {
+        target: [...target],
+        auxiliary: [...auxiliary].filter((muscle) => !target.has(muscle)),
+    };
 }

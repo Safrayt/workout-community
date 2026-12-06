@@ -7,9 +7,8 @@ import ActionGroup from "../../components/ui/ActionGroup/ActionGroup";
 
 import ProfileHeader from "../../components/ProfileHeader/ProfileHeader";
 import ProfileStats from "../../components/ProfileStats/ProfileStats";
-import ProfileVolume from "../../components/ProfileVolume/ProfileVolume";
+import ProfileTraining from "../../components/ProfileTraining/ProfileTraining";
 import ProfileActivity from "../../components/ProfileActivity/ProfileActivity";
-import ProfileMuscleLoad from "../../components/ProfileMuscleLoad/ProfileMuscleLoad";
 import ProfilePrograms from "../../components/ProfilePrograms/ProfilePrograms";
 import ProfileExercises from "../../components/ProfileExercises/ProfileExercises";
 import ProfileComplexes from "../../components/ProfileComplexes/ProfileComplexes";
@@ -308,45 +307,12 @@ export default function Profile() {
 
             <ProfileStats items={statsItems} />
 
-            <InfoSection
-                title="Тренировочный объём"
-                className="profile-section"
-            >
-                {
-                    canViewDiary ? (
-                        <ProfileVolume
-                            userId={user.id}
-                            isOwnProfile={isOwnProfile}
-                        />
-                    ) : (
-                        <div className="profile-empty">
-                            <p>
-                                Пользователь закрыл свой дневник от посторонних.
-                            </p>
-                        </div>
-                    )
-                }
-            </InfoSection>
-
-            <InfoSection
-                title="Нагруженные мышцы"
-                className="profile-section"
-            >
-                {
-                    canViewDiary ? (
-                        <ProfileMuscleLoad
-                            userId={user.id}
-                            isOwnProfile={isOwnProfile}
-                        />
-                    ) : (
-                        <div className="profile-empty">
-                            <p>
-                                Пользователь закрыл свой дневник от посторонних.
-                            </p>
-                        </div>
-                    )
-                }
-            </InfoSection>
+            <ProfileTraining
+                key={user.id}
+                userId={user.id}
+                isOwnProfile={isOwnProfile}
+                canViewDiary={canViewDiary}
+            />
 
             <InfoSection
                 title={isOwnProfile ? "Мои упражнения" : "Упражнения"}

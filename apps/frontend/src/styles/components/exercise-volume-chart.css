@@ -113,6 +113,62 @@
     outline-offset: 1px;
 }
 
+/* Выбор дня: кнопка лежит под столбцом и занимает всю колонку вместе с
+   датой, поэтому нажатия над столбцом и на дату достаются ей. */
+.volume-chart__column.is-selectable {
+    position: relative;
+}
+
+.volume-chart__day {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.volume-chart__day:hover {
+    background: color-mix(in srgb, var(--color-text) 5%, transparent);
+}
+
+.volume-chart__day:focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: -2px;
+}
+
+.volume-chart__column.is-selected .volume-chart__day {
+    background: color-mix(in srgb, var(--color-text) 9%, transparent);
+}
+
+.volume-chart__column.is-selectable .volume-chart__track,
+.volume-chart__column.is-selectable .volume-chart__date {
+    position: relative;
+    pointer-events: none;
+}
+
+.volume-chart__column.is-selectable .volume-chart__segment {
+    pointer-events: auto;
+}
+
+.volume-chart__column.is-selected .volume-chart__date {
+    font-weight: 700;
+    color: var(--color-text);
+}
+
+.volume-chart__column.is-whole .volume-chart__bar {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+.volume-chart__segment.is-selected {
+    outline: 2px solid var(--color-text);
+    outline-offset: 1px;
+}
+
 .volume-chart__legend {
     display: flex;
     flex-wrap: wrap;
