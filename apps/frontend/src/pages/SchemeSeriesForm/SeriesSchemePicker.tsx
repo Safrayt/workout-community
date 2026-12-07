@@ -14,7 +14,7 @@ type SeriesSchemePickerProps = {
 function title(scheme: LibraryScheme) {
     return scheme.isPublic
         ? scheme.name
-        : `${scheme.name} (личная — другим не видна)`;
+        : `${scheme.name} (личная — гостям не видна)`;
 }
 
 /** Состав серии: выбранные схемы по порядку и поиск по остальным. */

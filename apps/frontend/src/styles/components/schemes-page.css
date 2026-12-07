@@ -89,3 +89,24 @@
 .series-section {
     margin-top: var(--space-4);
 }
+
+.schemes-page__search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.schemes-page__search .input {
+    flex: 1 1 260px;
+}
+
+.schemes-page__search-by {
+    flex: 0 0 200px;
+}
+
+@media (max-width: 480px) {
+    .schemes-page__search-by {
+        flex-basis: 100%;
+    }
+}

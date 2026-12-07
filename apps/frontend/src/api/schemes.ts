@@ -9,6 +9,7 @@ import type {
     LibraryScheme,
     LibrarySchemeUse,
     NewLibraryScheme,
+    SchemeAuthorship,
     SchemeCategory,
     SchemeSort,
 } from "../types/libraryScheme";
@@ -72,6 +73,8 @@ function mapNewSchemeToApi(scheme: Partial<NewLibraryScheme>) {
 
 export type SchemeListParams = {
     category: SchemeCategory;
+    /** Только для категории «personal». */
+    authorship?: SchemeAuthorship;
     sort: SchemeSort;
     favoritesOnly: boolean;
 };
@@ -82,6 +85,7 @@ export async function listSchemes(
     const apiSchemes = await apiFetch<ApiLibraryScheme[]>(
         `/schemes/${buildQuery({
             category: params.category,
+            authorship: params.authorship,
             sort: params.sort,
             favorites: params.favoritesOnly ? true : undefined,
         })}`

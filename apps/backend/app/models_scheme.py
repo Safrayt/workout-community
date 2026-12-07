@@ -9,9 +9,12 @@
 join'ов (та же логика, что у ProgramVersionDB.structure).
 
 Видимость:
-  • «публичная» схема (is_public) видна всем, в том числе гостям; сделать
-    схему публичной может только администратор;
-  • остальные схемы личные: их видят автор и администратор.
+  • «публичная» схема (is_public) — «официальная» схема портала: видна
+    всем, в том числе гостям, и показывается на странице «Схемы» первой;
+    сделать схему публичной может только администратор;
+  • остальные схемы личные: их создают пользователи для себя, но они не
+    скрыты — любой вошедший пользователь может их открыть, а изменяет и
+    удаляет только автор (или администратор).
 """
 
 import copy
@@ -61,8 +64,20 @@ class SchemeCategory:
     public = "public"
     mine = "mine"
     others = "others"
+    # Личные: непубличные схемы пользователей. Сужаются параметром
+    # authorship.
+    personal = "personal"
 
-    ALL = (public, mine, others)
+    ALL = (public, mine, others, personal)
+
+
+class SchemeAuthorship:
+    """Значения фильтра «Авторство» для категории «personal»."""
+
+    mine = "mine"
+    others = "others"
+
+    ALL = (mine, others)
 
 
 class SchemeSort:
@@ -163,17 +178,12 @@ class SchemeUseRead(SQLModel):
 
 def can_view_scheme(scheme: SchemeDB, viewer) -> bool:
     """
-    Публичные схемы видны всем, личные — автору и администратору.
-    viewer — User или None (гость). Лежит здесь, а не в роутере, чтобы
-    ею пользовался и дневник (привязка схемы к записи) без цикла
-    импортов.
+    Публичные схемы видны всем, личные — любому вошедшему пользователю
+    (гостям они не показываются). viewer — User или None (гость). Лежит
+    здесь, а не в роутере, чтобы ею пользовался и дневник (привязка схемы
+    к записи) без цикла импортов.
     """
-    if scheme.is_public:
-        return True
-
-    return viewer is not None and (
-        viewer.id == scheme.author_id or viewer.is_admin
-    )
+    return scheme.is_public or viewer is not None
 
 
 def scheme_description_images(description: Optional[str]) -> set[str]:

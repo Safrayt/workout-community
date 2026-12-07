@@ -85,6 +85,11 @@ def test_private_schemes_and_empty_series_are_hidden(client, session):
     assert client.get(f"/scheme-series/{hidden['id']}/schemes").status_code == 404
     assert len(client.get("/scheme-series/", headers=admin).json()) == 2
 
+    # Вошедший пользователь видит и личные схемы, а значит, обе серии.
+    user = auth_headers(register_user(client, "reader")["token"])
+    assert len(client.get("/scheme-series/", headers=user).json()) == 2
+    assert client.get(f"/scheme-series/{hidden['id']}", headers=user).status_code == 200
+
 
 def test_validation_leaves_series_unchanged(client, session):
     admin, admin_id = _admin(client, session)

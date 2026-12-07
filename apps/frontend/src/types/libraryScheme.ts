@@ -16,8 +16,9 @@ export type LibraryScheme = {
     name: string;
     description?: string;
 
-    /** Публичные схемы видны всем; делает схему публичной только
-     *  администратор. Остальные схемы личные. */
+    /** Публичные («официальные») схемы видны всем, в том числе гостям;
+     *  делает схему публичной только администратор. Остальные схемы
+     *  личные: их видят вошедшие пользователи. */
     isPublic: boolean;
 
     /** id схемы совпадает с id записи, название и описание — те же. */
@@ -54,7 +55,10 @@ export type NewLibraryScheme = {
 };
 
 /** Фильтр «Категория» каталога. */
-export type SchemeCategory = "public" | "mine" | "others";
+export type SchemeCategory = "public" | "mine" | "others" | "personal";
+
+/** Фильтр «Авторство» личных схем. */
+export type SchemeAuthorship = "mine" | "others";
 
 /** Фильтр «Сортировка» каталога. */
 export type SchemeSort = "newest" | "popularity";

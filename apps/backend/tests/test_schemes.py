@@ -116,26 +116,27 @@ def test_visibility_of_personal_and_public_schemes(
     public_id = _create(client, admin, "Публичная", is_public=True).json()["id"]
     alice_id = _create(client, alice, "Алисина").json()["id"]
 
-    # Гость видит публичную, но не личную.
+    # Гость видит публичную, но не личную; вошедшие видят любые.
     assert client.get(f"/schemes/{public_id}").status_code == 200
     assert client.get(f"/schemes/{alice_id}").status_code == 404
-    assert client.get(f"/schemes/{alice_id}", headers=bob).status_code == 404
+    assert client.get(f"/schemes/{alice_id}", headers=bob).status_code == 200
     assert client.get(f"/schemes/{alice_id}", headers=alice).status_code == 200
     assert client.get(f"/schemes/{alice_id}", headers=admin).status_code == 200
 
-    # Чужую личную схему нельзя ни изменить, ни удалить, ни добавить в избранное.
+    # Чужую личную схему можно посмотреть и добавить в избранное, но нельзя
+    # изменить или удалить.
     assert (
         client.put(
             f"/schemes/{alice_id}", json={"name": "Моя"}, headers=bob
         ).status_code
-        == 404
+        == 403
     )
-    assert client.delete(f"/schemes/{alice_id}", headers=bob).status_code == 404
+    assert client.delete(f"/schemes/{alice_id}", headers=bob).status_code == 403
     assert (
         client.post(f"/schemes/{alice_id}/favorite", headers=bob).status_code
-        == 404
+        == 204
     )
-    # А публичную чужую — нельзя изменить, но можно в избранное.
+    # Публичную чужую — тоже нельзя изменить, но можно в избранное.
     assert (
         client.put(
             f"/schemes/{public_id}", json={"name": "Моя"}, headers=bob
@@ -170,10 +171,10 @@ def test_catalog_categories_sort_and_favorites(
     assert ids({"category": "mine"}, alice) == [mine]
     assert ids({"category": "mine"}, bob) == []
 
-    # Чужие: для обычного пользователя — публичные других авторов,
-    # для администратора — ещё и личные схемы пользователей.
+    # Чужие: схемы других авторов — и публичные, и личные.
     assert ids({"category": "others"}, alice) == [second, first]
     assert set(ids({"category": "others"}, admin)) == {mine}
+    assert set(ids({"category": "others"}, bob)) == {first, second, mine}
 
     # Популярность — по числу добавивших в избранное.
     client.post(f"/schemes/{first}/favorite", headers=alice)
@@ -224,11 +225,12 @@ def test_favorites_for_diary(client: TestClient, session: Session):
     assert scheme["mode"] == "auto"
     assert scheme["blocks"][0]["items"][0]["exercise_id"] == PULLUPS
 
-    # Если схему сделали личной, из избранного в дневнике она пропадает.
+    # Личные схемы не скрыты, поэтому из избранного она не пропадает.
     client.put(
         f"/schemes/{public_id}", json={"is_public": False}, headers=admin
     )
-    assert client.get("/schemes/favorites/mine", headers=alice).json() == []
+    favorites = client.get("/schemes/favorites/mine", headers=alice).json()
+    assert [item["id"] for item in favorites] == [public_id]
 
 
 def test_update_and_delete(client: TestClient, session: Session):
@@ -323,14 +325,15 @@ def test_history_and_attach_to_diary_entry(client: TestClient, session: Session)
     assert kept["library_scheme_id"] == scheme_id
 
 
-def test_cannot_attach_hidden_or_missing_scheme(
+def test_can_attach_others_scheme_but_not_missing(
     client: TestClient, session: Session
 ):
     _admin, alice, bob = _setup(client, session)
 
     alice_scheme = _create(client, alice, "Личная").json()["id"]
 
-    assert _entry(client, bob, library_scheme_id=alice_scheme).status_code == 422
+    # Личные схемы не скрыты: их можно использовать в своём дневнике.
+    assert _entry(client, bob, library_scheme_id=alice_scheme).status_code == 200
     assert _entry(client, bob, library_scheme_id=9999).status_code == 422
     assert _entry(client, alice, library_scheme_id=alice_scheme).status_code == 200
 
@@ -409,3 +412,39 @@ def test_account_deletion_removes_own_schemes(client: TestClient, session: Sessi
 
     assert client.get(f"/schemes/{own_id}", headers=admin).status_code == 404
     assert client.get(f"/schemes/{public_id}", headers=bob).status_code == 200
+
+
+def test_personal_category_and_authorship(client: TestClient, session: Session):
+    admin, alice, bob = _setup(client, session)
+
+    public = _create(client, admin, "Публичная", is_public=True).json()["id"]
+    alices = _create(client, alice, "Алисина").json()["id"]
+    bobs = _create(client, bob, "Бобова").json()["id"]
+
+    def ids(params: dict, headers=None) -> list[int]:
+        response = client.get("/schemes/", params=params, headers=headers or {})
+        assert response.status_code == 200, response.text
+        return [item["id"] for item in response.json()]
+
+    # Личные — только непубличные, свои и чужие; публичные в них не попадают.
+    assert set(ids({"category": "personal"}, alice)) == {alices, bobs}
+    assert ids({"category": "personal", "authorship": "mine"}, alice) == [alices]
+    assert ids({"category": "personal", "authorship": "others"}, alice) == [bobs]
+    assert ids({"category": "personal", "authorship": "mine"}, admin) == []
+    assert set(ids({"category": "personal", "authorship": "others"}, admin)) == {
+        alices,
+        bobs,
+    }
+    assert public not in ids({"category": "personal"}, admin)
+
+    # Гость видит только публичные: личные ему не показываются.
+    assert ids({}) == [public]
+
+    # Личные — только для вошедших; авторство — только у личных,
+    # неизвестное — 422.
+    assert client.get("/schemes/", params={"category": "personal"}).status_code == 401
+    for params in (
+        {"authorship": "mine"},
+        {"category": "personal", "authorship": "x"},
+    ):
+        assert client.get("/schemes/", params=params, headers=alice).status_code == 422

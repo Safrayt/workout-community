@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 
 import Select from "../../components/ui/Select/Select";
 import Button from "../../components/ui/Button/Button";
+import Input from "../../components/ui/Input/Input";
+import ViewSwitch from "../../components/ViewSwitch/ViewSwitch";
 import SchemeCard from "../../components/SchemeCard/SchemeCard";
 import SchemeSeriesSection from "../../components/SchemeSeriesCard/SchemeSeriesSection";
 import { schemesCountLabel } from "../../utils/schemeSeries";
@@ -14,12 +16,17 @@ import { useAuth } from "../../context/CurrentUserContext";
 
 import type {
     LibraryScheme,
+    SchemeAuthorship,
     SchemeCategory,
     SchemeSort,
 } from "../../types/libraryScheme";
 
 const categoryOptions: { value: SchemeCategory; label: string }[] = [
     { value: "public", label: "Публичные" },
+    { value: "personal", label: "Личные" },
+];
+
+const authorshipOptions: { value: SchemeAuthorship; label: string }[] = [
     { value: "mine", label: "Мои" },
     { value: "others", label: "Чужие" },
 ];
@@ -28,6 +35,18 @@ const sortOptions: { value: SchemeSort; label: string }[] = [
     { value: "newest", label: "По дате создания" },
     { value: "popularity", label: "По популярности" },
 ];
+
+type SearchBy = "title" | "author";
+
+const searchByOptions: { value: SearchBy; label: string }[] = [
+    { value: "title", label: "Название" },
+    { value: "author", label: "Автор" },
+];
+
+/** Для поиска: без регистра, лишних пробелов и различия «е» и «ё». */
+function normalizeSearch(text: string): string {
+    return text.trim().toLowerCase().replaceAll("ё", "е");
+}
 
 type LoadResult = {
     key: string;
@@ -38,30 +57,38 @@ type LoadResult = {
 /**
  * Каталог схем — отдельных тренировочных схем, не объединённых в
  * программы (в отличие от раздела «Программы»). Открыт и гостям: они
- * видят публичные схемы; «Мои», «Избранные» и создание — для вошедших.
+ * видят публичные схемы; «Личные», «Избранные» и создание — для вошедших.
  */
 export default function Schemes() {
     const { user } = useAuth();
 
     const [category, setCategory] = useState<SchemeCategory>("public");
+    const [authorship, setAuthorship] = useState<SchemeAuthorship>("others");
+    const [query, setQuery] = useState("");
+    const [searchBy, setSearchBy] = useState<SearchBy>("title");
     const [sort, setSort] = useState<SchemeSort>("newest");
     const [favoritesOnly, setFavoritesOnly] = useState(false);
 
     // Результат помнит, для каких фильтров он получен: пока они не
     // совпадают с выбранными, показываем «Загрузка…», а не старый список.
-    const requestKey = `${user?.id ?? "guest"}/${category}/${sort}/${favoritesOnly}`;
+    const requestKey = `${user?.id ?? "guest"}/${category}/${authorship}/${sort}/${favoritesOnly}`;
     const [result, setResult] = useState<LoadResult | undefined>(undefined);
 
-    // Гость выбрать «Мои» или «Избранные» не может (их нет в интерфейсе),
+    // Гость выбрать «Личные» или «Избранные» не может (их нет в интерфейсе),
     // но после выхода из аккаунта значения могли остаться.
     const effectiveCategory: SchemeCategory = user ? category : "public";
     const effectiveFavorites = user ? favoritesOnly : false;
+
+    // «Авторство» уточняет только личные схемы.
+    const showAuthorship = effectiveCategory === "personal";
+    const effectiveAuthorship = showAuthorship ? authorship : undefined;
 
     useEffect(() => {
         let cancelled = false;
 
         listSchemes({
             category: effectiveCategory,
+            authorship: effectiveAuthorship,
             sort,
             favoritesOnly: effectiveFavorites,
         })
@@ -81,10 +108,21 @@ export default function Schemes() {
         return () => {
             cancelled = true;
         };
-    }, [requestKey, effectiveCategory, sort, effectiveFavorites]);
+    }, [requestKey, effectiveCategory, effectiveAuthorship, sort, effectiveFavorites]);
 
     const isLoading = result?.key !== requestKey;
-    const schemes = isLoading ? [] : (result?.schemes ?? []);
+    const loadedSchemes = isLoading ? [] : (result?.schemes ?? []);
+
+    // Каталог загружается целиком, поэтому ищем прямо на странице: без
+    // запроса к серверу, пока человек печатает.
+    const needle = normalizeSearch(query);
+    const schemes = needle
+        ? loadedSchemes.filter((scheme) =>
+              normalizeSearch(
+                  searchBy === "title" ? scheme.name : scheme.authorNickname
+              ).includes(needle)
+          )
+        : loadedSchemes;
 
     const visibleCategories = user
         ? categoryOptions
@@ -128,6 +166,34 @@ export default function Schemes() {
                     }
                 </div>
 
+                <div className="schemes-page__search">
+                    <Input
+                        id="scheme-search"
+                        type="search"
+                        aria-label={
+                            searchBy === "title"
+                                ? "Поиск схемы по названию"
+                                : "Поиск схемы по автору"
+                        }
+                        placeholder={
+                            searchBy === "title"
+                                ? "Название схемы"
+                                : "Ник автора"
+                        }
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                    />
+
+                    <div className="schemes-page__search-by">
+                        <ViewSwitch
+                            options={searchByOptions}
+                            value={searchBy}
+                            onChange={setSearchBy}
+                            ariaLabel="Где искать"
+                        />
+                    </div>
+                </div>
+
                 <div className="schemes-page__filters">
                     <Select
                         id="scheme-category-filter"
@@ -139,6 +205,23 @@ export default function Schemes() {
                         options={visibleCategories}
                         hideEmptyOption
                     />
+
+                    {
+                        showAuthorship && (
+                            <Select
+                                id="scheme-authorship-filter"
+                                label="Авторство"
+                                value={authorship}
+                                onChange={(event) =>
+                                    setAuthorship(
+                                        event.target.value as SchemeAuthorship
+                                    )
+                                }
+                                options={authorshipOptions}
+                                hideEmptyOption
+                            />
+                        )
+                    }
 
                     <Select
                         id="scheme-sort"
@@ -178,10 +261,14 @@ export default function Schemes() {
                     ) : schemes.length === 0 ? (
                         <p className="schemes-page__empty">
                             {
-                                effectiveFavorites
+                                needle
+                                    ? `По запросу «${query.trim()}» схем не найдено.`
+                                    : effectiveFavorites
                                     ? "В избранном по этим фильтрам схем нет."
-                                    : effectiveCategory === "mine"
-                                      ? "У вас пока нет своих схем."
+                                    : effectiveCategory === "personal"
+                                      ? effectiveAuthorship === "others"
+                                          ? "Чужих личных схем пока нет."
+                                          : "У вас пока нет личных схем."
                                       : "Схем по выбранным фильтрам не найдено."
                             }
                         </p>

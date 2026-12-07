@@ -18,6 +18,7 @@ from app.models_scheme_series import SchemeSeriesItem
 from app.models_scheme import (
     MAX_SCHEME_NAME_LENGTH,
     SCHEME_IMAGE_SUBFOLDER,
+    SchemeAuthorship,
     SchemeCategory,
     SchemeCreate,
     SchemeDB,
@@ -232,10 +233,8 @@ def _visible_to(viewer: Optional[User]):
     if viewer is None:
         return SchemeDB.is_public == True  # noqa: E712
 
-    if viewer.is_admin:
-        return True
-
-    return or_(SchemeDB.is_public == True, SchemeDB.author_id == viewer.id)  # noqa: E712
+    # Вошедшему доступны все: личные схемы не скрыты от других.
+    return True
 
 
 @router.get("/", response_model=List[SchemeRead])
@@ -243,6 +242,7 @@ def list_schemes(
     category: str = Query(SchemeCategory.public),
     sort: str = Query(SchemeSort.newest),
     favorites: bool = False,
+    authorship: Optional[str] = Query(None),
     session: Session = Depends(get_session),
     viewer: Optional[User] = Depends(get_optional_current_user),
 ) -> List[SchemeRead]:
@@ -250,8 +250,9 @@ def list_schemes(
     Каталог схем.
 
     category: «public» — публичные схемы; «mine» — схемы самого
-    пользователя; «others» — схемы других авторов, доступные смотрящему
-    (публичные; администратору — ещё и личные схемы пользователей).
+    пользователя; «others» — схемы других авторов (публичные и личные).
+    «personal» — личные (непубличные) схемы, видны только вошедшим; их можно
+    сузить параметром authorship: «mine» — свои, «others» — чужие.
     favorites — только избранные схемы смотрящего.
     """
     if category not in SchemeCategory.ALL:
@@ -260,7 +261,15 @@ def list_schemes(
     if sort not in SchemeSort.ALL:
         raise HTTPException(status_code=422, detail="Неизвестная сортировка")
 
-    if (category == SchemeCategory.mine or favorites) and viewer is None:
+    if authorship is not None and (
+        category != SchemeCategory.personal
+        or authorship not in SchemeAuthorship.ALL
+    ):
+        raise HTTPException(status_code=422, detail="Неизвестное авторство")
+
+    if (
+        category in (SchemeCategory.mine, SchemeCategory.personal) or favorites
+    ) and viewer is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Войдите, чтобы увидеть свои и избранные схемы",
@@ -272,6 +281,13 @@ def list_schemes(
         statement = statement.where(SchemeDB.is_public == True)  # noqa: E712
     elif category == SchemeCategory.mine:
         statement = statement.where(SchemeDB.author_id == viewer.id)
+    elif category == SchemeCategory.personal:
+        statement = statement.where(SchemeDB.is_public == False)  # noqa: E712
+
+        if authorship == SchemeAuthorship.mine:
+            statement = statement.where(SchemeDB.author_id == viewer.id)
+        elif authorship == SchemeAuthorship.others:
+            statement = statement.where(SchemeDB.author_id != viewer.id)
     elif viewer is not None:
         statement = statement.where(SchemeDB.author_id != viewer.id)
 

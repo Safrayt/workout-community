@@ -72,7 +72,7 @@ def test_only_author_can_upload_images(client, session: Session, upload_root):
     admin, alice, bob = _setup(client, session)
     scheme_id = _create(client, alice, "Схема").json()["id"]
 
-    assert _upload(client, bob, scheme_id).status_code == 404  # личной не видно
+    assert _upload(client, bob, scheme_id).status_code == 403  # чужая личная: видна, но не своя
     assert _files(upload_root) == []
 
     public_id = _create(client, admin, "Публичная", is_public=True).json()["id"]

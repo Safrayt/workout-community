@@ -144,7 +144,7 @@ export default function SchemeForm({
                         <Switch
                             id="scheme-public"
                             label="Публичная схема"
-                            description="Публичную схему видят все, в том числе гости. Остальные схемы личные."
+                            description="Публичные схемы — «официальные» схемы портала: их видят все, в том числе гости, они показываются на странице «Схемы» первыми. Остальные схемы личные: их видят только вошедшие пользователи."
                             checked={value.isPublic}
                             onChange={(checked) => update("isPublic", checked)}
                         />
