@@ -591,6 +591,29 @@ def _run_migrations() -> None:
                 connection, "workoutentry", "library_scheme_name", "TEXT"
             )
 
+            # В запись можно добавить несколько схем из раздела «Схемы»
+            # (таблица workoutentryschemelink, models_diary.
+            # WorkoutEntrySchemeLink). Записи, которые были привязаны к
+            # одной схеме по старым колонкам, получают по одной связи.
+            # Записи, у которых связи уже есть, не трогаем, поэтому
+            # повторный запуск на каждом старте безопасен.
+            if "workoutentryschemelink" in existing_tables:
+                connection.exec_driver_sql(
+                    """
+                    INSERT INTO workoutentryschemelink
+                        (entry_id, scheme_id, scheme_name, "position")
+                    SELECT id, library_scheme_id,
+                           COALESCE(library_scheme_name, ''), 0
+                    FROM workoutentry
+                    WHERE (library_scheme_id IS NOT NULL
+                           OR library_scheme_name IS NOT NULL)
+                      AND id NOT IN (
+                          SELECT entry_id FROM workoutentryschemelink
+                      )
+                    """
+                )
+                connection.commit()
+
 
 def create_db_and_tables() -> None:
     """

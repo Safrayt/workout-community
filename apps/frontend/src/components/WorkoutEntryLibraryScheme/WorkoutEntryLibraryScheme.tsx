@@ -2,54 +2,63 @@ import { Link } from "react-router-dom";
 
 import "../../styles/components/workout-entry-program.css";
 
+import type { WorkoutEntryLibraryScheme as LibraryScheme } from "../../types/workoutEntry";
+
 type WorkoutEntryLibrarySchemeProps = {
-    schemeId?: string;
-    schemeName?: string;
+    schemes?: LibraryScheme[];
 };
 
 /**
- * Схема из раздела «Схемы», по которой шла тренировка (оформление — как у
- * блока «Используемая программа»). Если схему потом удалили, остаётся
- * название без ссылки.
+ * Схемы из раздела «Схемы», по которым шла тренировка, в порядке
+ * добавления в запись (оформление — как у блока «Используемая
+ * программа»). Если схему потом удалили, остаётся название без ссылки.
  */
 export default function WorkoutEntryLibraryScheme({
-    schemeId,
-    schemeName,
+    schemes,
 }: WorkoutEntryLibrarySchemeProps) {
-    if (!schemeId && !schemeName) {
+    if (!schemes || schemes.length === 0) {
         return null;
     }
 
     return (
         <div className="workout-entry-program">
-            <h3 className="workout-entry-program__title">Используемая схема</h3>
+            <h3 className="workout-entry-program__title">
+                {schemes.length > 1 ? "Используемые схемы" : "Используемая схема"}
+            </h3>
 
-            <div className="workout-entry-program__item">
-                <div className="workout-entry-program__info">
-                    <span className="workout-entry-program__name">
-                        {schemeName || "Схема"}
-                    </span>
-
-                    {
-                        !schemeId && (
-                            <span className="workout-entry-program__details">
-                                Схема удалена автором
+            {
+                schemes.map((scheme, index) => (
+                    <div
+                        key={scheme.id ?? `${index}-${scheme.name}`}
+                        className="workout-entry-program__item"
+                    >
+                        <div className="workout-entry-program__info">
+                            <span className="workout-entry-program__name">
+                                {scheme.name || "Схема"}
                             </span>
-                        )
-                    }
-                </div>
 
-                {
-                    schemeId && (
-                        <Link
-                            to={`/schemes/${schemeId}`}
-                            className="workout-entry-program__link"
-                        >
-                            Открыть схему
-                        </Link>
-                    )
-                }
-            </div>
+                            {
+                                !scheme.id && (
+                                    <span className="workout-entry-program__details">
+                                        Схема удалена автором
+                                    </span>
+                                )
+                            }
+                        </div>
+
+                        {
+                            scheme.id && (
+                                <Link
+                                    to={`/schemes/${scheme.id}`}
+                                    className="workout-entry-program__link"
+                                >
+                                    Открыть схему
+                                </Link>
+                            )
+                        }
+                    </div>
+                ))
+            }
         </div>
     );
 }

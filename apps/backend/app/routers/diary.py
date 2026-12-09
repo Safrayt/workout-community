@@ -71,6 +71,7 @@ from app.models_diary import (
     WorkoutEntryPhoto,
     WorkoutEntryPhotoRead,
     WorkoutEntryRead,
+    WorkoutEntrySchemeLink,
     WorkoutEntryUpdate,
 )
 
@@ -87,6 +88,8 @@ MAX_TAGS_PER_ENTRY = 10
 MAX_PERSONAL_TAGS = 50
 MAX_TAG_NAME_LENGTH = 30
 MAX_WORKOUT_ENTRY_PHOTOS = 5
+# Сколько схем из раздела «Схемы» можно добавить в одну запись.
+MAX_LIBRARY_SCHEMES_PER_ENTRY = 20
 MAX_NOTE_TITLE_LENGTH = 100
 COMMENT_MAX_LENGTH = 500
 
@@ -313,6 +316,71 @@ def _library_scheme_name(
     return row.name
 
 
+def _resolve_library_links(
+    entry: Optional[WorkoutEntry],
+    scheme_ids: List[int],
+    user: User,
+    session: Session,
+) -> List[WorkoutEntrySchemeLink]:
+    """
+    Связи записи со схемами из раздела «Схемы» в том порядке, в каком
+    схемы добавлены; повторы схем отбрасываются. Схему, с которой запись
+    уже связана, не перепроверяем: её могли скрыть после записи, а запись
+    от этого меняться не должна. Остальные должны быть видны
+    пользователю, иначе 422. Ничего не меняет в записи: подставляет
+    результат _set_library_links.
+    """
+    unique_ids = list(dict.fromkeys(scheme_ids))
+
+    if len(unique_ids) > MAX_LIBRARY_SCHEMES_PER_ENTRY:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "В запись можно добавить не больше "
+                f"{MAX_LIBRARY_SCHEMES_PER_ENTRY} схем из раздела «Схемы»"
+            ),
+        )
+
+    existing = {
+        link.scheme_id: link
+        for link in (entry.library_schemes if entry is not None else [])
+        if link.scheme_id is not None
+    }
+
+    links: List[WorkoutEntrySchemeLink] = []
+
+    for scheme_id in unique_ids:
+        link = existing.get(scheme_id)
+
+        if link is None:
+            link = WorkoutEntrySchemeLink(
+                scheme_id=scheme_id,
+                scheme_name=_library_scheme_name(scheme_id, user, session),
+            )
+
+        links.append(link)
+
+    return links
+
+
+def _set_library_links(
+    entry: WorkoutEntry, links: List[WorkoutEntrySchemeLink]
+) -> None:
+    """
+    Заменяет связи записи со схемами. library_scheme_id и
+    library_scheme_name держим равными первой из них — их читают старые
+    клиенты.
+    """
+    for position, link in enumerate(links):
+        link.position = position
+
+    entry.library_schemes = links
+
+    first = links[0] if links else None
+    entry.library_scheme_id = first.scheme_id if first else None
+    entry.library_scheme_name = first.scheme_name if first else None
+
+
 @router.post("/entries", response_model=WorkoutEntryRead)
 def create_workout_entry(
     data: WorkoutEntryCreate,
@@ -323,6 +391,8 @@ def create_workout_entry(
     _validate_tags(data.tags)
 
     entry_data = data.model_dump()
+    # Не колонка записи: связи со схемами создаются отдельно ниже.
+    entry_data.pop("library_scheme_ids", None)
 
     # Версия программы фиксируется сервером в момент создания записи
     # (см. UX-документ «Раздел Программы», п.6-7 MVP) — клиент выбирает
@@ -347,12 +417,17 @@ def create_workout_entry(
 
     entry_data["scheme"] = _checked_scheme(data.scheme, session)
 
-    if data.library_scheme_id is not None:
-        entry_data["library_scheme_name"] = _library_scheme_name(
-            data.library_scheme_id, current_user, session
-        )
+    library_scheme_ids = (
+        data.library_scheme_ids
+        if data.library_scheme_ids is not None
+        else ([data.library_scheme_id] if data.library_scheme_id is not None else [])
+    )
+    library_links = _resolve_library_links(
+        None, library_scheme_ids, current_user, session
+    )
 
     entry = WorkoutEntry(**entry_data, user_id=current_user.id)
+    _set_library_links(entry, library_links)
 
     # Температуру воздуха смотрим один раз — при создании записи с
     # площадкой — и сохраняем в записи.
@@ -795,17 +870,24 @@ def update_workout_entry(
     # Привязка к схеме из раздела «Схемы»: null снимает её. Ту же схему,
     # к которой запись уже привязана, не перепроверяем: её могли скрыть
     # после записи, а запись от этого меняться не должна.
-    if "library_scheme_id" in updates:
-        library_id = updates["library_scheme_id"]
+    # library_scheme_ids заменяет все привязки списком, library_scheme_id
+    # (старые клиенты) — одной схемой; null снимает привязки.
+    library_links: Optional[List[WorkoutEntrySchemeLink]] = None
+    new_library_ids = updates.pop("library_scheme_ids", None)
+    old_library_id = updates.pop("library_scheme_id", None)
+    updates.pop("library_scheme_name", None)
 
-        if library_id is None:
-            updates["library_scheme_name"] = None
-        elif library_id != entry.library_scheme_id:
-            updates["library_scheme_name"] = _library_scheme_name(
-                library_id, current_user, session
-            )
-        else:
-            updates.pop("library_scheme_id")
+    if "library_scheme_ids" in data.model_fields_set:
+        library_links = _resolve_library_links(
+            entry, new_library_ids or [], current_user, session
+        )
+    elif "library_scheme_id" in data.model_fields_set:
+        library_links = _resolve_library_links(
+            entry,
+            [old_library_id] if old_library_id is not None else [],
+            current_user,
+            session,
+        )
 
     if "tags" in updates:
         _validate_tags(updates["tags"])
@@ -878,6 +960,9 @@ def update_workout_entry(
 
     for field_name, value in updates.items():
         setattr(entry, field_name, value)
+
+    if library_links is not None:
+        _set_library_links(entry, library_links)
 
     # Температура принадлежит площадке и дате записи: убрали площадку —
     # убираем и температуру; сменили площадку или дату — определяем

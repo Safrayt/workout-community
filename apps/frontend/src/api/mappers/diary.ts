@@ -1,6 +1,7 @@
 import type {
     TimeOfDay,
     WorkoutEntry,
+    WorkoutEntryLibraryScheme,
     WorkoutEntryPhoto,
 } from "../../types/workoutEntry";
 import type { NewWorkoutEntry } from "../../types/newWorkoutEntry";
@@ -34,6 +35,43 @@ function mapApiPhoto(photo: ApiPhoto): WorkoutEntryPhoto {
     };
 }
 
+/** Схема из раздела «Схемы», добавленная в запись. scheme_id нет, если
+ *  схему удалили: название остаётся. */
+type ApiLibrarySchemeLink = {
+    scheme_id: number | null;
+    scheme_name: string;
+};
+
+function mapApiLibrarySchemes(
+    apiEntry: ApiWorkoutEntry
+): WorkoutEntryLibraryScheme[] | undefined {
+    if (apiEntry.library_schemes && apiEntry.library_schemes.length > 0) {
+        return apiEntry.library_schemes.map((link) => ({
+            id: link.scheme_id != null ? String(link.scheme_id) : undefined,
+            name: link.scheme_name,
+        }));
+    }
+
+    // Сервер без списка схем (прежняя версия) отдаёт одну схему в старых
+    // полях.
+    if (
+        apiEntry.library_schemes === undefined &&
+        (apiEntry.library_scheme_id != null || apiEntry.library_scheme_name)
+    ) {
+        return [
+            {
+                id:
+                    apiEntry.library_scheme_id != null
+                        ? String(apiEntry.library_scheme_id)
+                        : undefined,
+                name: apiEntry.library_scheme_name ?? "",
+            },
+        ];
+    }
+
+    return undefined;
+}
+
 export type ApiWorkoutEntry = {
     id: number;
     user_id: number;
@@ -47,6 +85,7 @@ export type ApiWorkoutEntry = {
     scheme?: ApiProgramScheme | null;
     library_scheme_id?: number | null;
     library_scheme_name?: string | null;
+    library_schemes?: ApiLibrarySchemeLink[];
     date: string;
     time_of_day: TimeOfDay | null;
     title: string;
@@ -87,11 +126,7 @@ export function mapApiWorkoutEntryToEntry(
                   DIARY_SCHEME_ID
               )
             : undefined,
-        librarySchemeId:
-            apiEntry.library_scheme_id != null
-                ? String(apiEntry.library_scheme_id)
-                : undefined,
-        librarySchemeName: apiEntry.library_scheme_name ?? undefined,
+        librarySchemes: mapApiLibrarySchemes(apiEntry),
         date: apiEntry.date,
         timeOfDay: apiEntry.time_of_day ?? undefined,
         tags: apiEntry.tags.length > 0 ? apiEntry.tags : undefined,
@@ -115,10 +150,11 @@ export function mapNewWorkoutEntryToApi(
     return {
         // null — схемы нет (или её убрали при редактировании).
         scheme: scheme ? mapSchemeToApi(scheme) : null,
-        // null снимает привязку к схеме из раздела «Схемы» (при правке).
-        library_scheme_id: entry.librarySchemeId
-            ? Number(entry.librarySchemeId)
-            : null,
+        // Схемы из раздела «Схемы» в порядке добавления; пустой список
+        // снимает привязки (при правке).
+        library_scheme_ids: (entry.librarySchemes ?? []).map((item) =>
+            Number(item.id)
+        ),
         date: entry.date,
         time_of_day: entry.timeOfDay || null,
         playground_id: entry.playgroundId

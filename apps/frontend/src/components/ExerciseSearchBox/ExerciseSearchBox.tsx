@@ -24,6 +24,15 @@ type ExerciseSearchBoxProps = {
 
     /** Что написать в пустом списке подсказок, когда запрос пустой. */
     emptyText?: string;
+
+    /**
+     * Что делать после выбора подсказки. true (по умолчанию) — поле
+     * остаётся в фокусе со списком, чтобы сразу добавить следующее.
+     * false — поле очищается и теряет фокус, список закрывается: страница
+     * не прыгает к полю, а пользователь может спокойно заполнить только
+     * что добавленное упражнение.
+     */
+    keepFocusAfterSelect?: boolean;
 };
 
 const MAX_SUGGESTIONS = 50;
@@ -47,6 +56,7 @@ export default function ExerciseSearchBox({
     label = "Добавить упражнение из базы упражнений",
     invalid = false,
     emptyText = "Все упражнения уже выбраны.",
+    keepFocusAfterSelect = true,
 }: ExerciseSearchBoxProps) {
     const { exercises, isLoading, loadError } = useExercises();
 
@@ -77,9 +87,17 @@ export default function ExerciseSearchBox({
         onSelect(exercise);
         setQuery("");
         setHighlighted(0);
-        // Список остаётся открытым: так можно сразу добавить следующее.
-        setIsOpen(true);
-        inputRef.current?.focus();
+
+        if (keepFocusAfterSelect) {
+            // Список остаётся открытым: так можно сразу добавить следующее.
+            setIsOpen(true);
+            inputRef.current?.focus();
+        } else {
+            // Снимаем фокус (onBlur закроет список): повторный клик по
+            // полю снова вызовет onFocus и откроет подсказки.
+            setIsOpen(false);
+            inputRef.current?.blur();
+        }
     }
 
     function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {

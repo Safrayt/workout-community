@@ -16,6 +16,14 @@ export type WorkoutEntryPhoto = {
 
 };
 
+export type WorkoutEntryLibraryScheme = {
+
+    id?: string;
+
+    name: string;
+
+};
+
 export type WorkoutEntry = {
 
     id: string;
@@ -50,10 +58,9 @@ export type WorkoutEntry = {
     /** Схема тренировки — что сделано на самом деле. */
     scheme?: ProgramScheme;
 
-    /** Схема из раздела «Схемы», к которой привязана запись (нет — если
-     *  её удалили; название остаётся). */
-    librarySchemeId?: string;
-    librarySchemeName?: string;
+    /** Схемы из раздела «Схемы», к которым привязана запись, в порядке
+     *  добавления (id нет — если схему удалили; название остаётся). */
+    librarySchemes?: WorkoutEntryLibraryScheme[];
 
     title: string;
 

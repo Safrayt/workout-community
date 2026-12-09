@@ -756,6 +756,7 @@ export default function SchemeBlockExercises({
                         addExercise({ kind: "exercise", exerciseId: exercise.id })
                     }
                     emptyText="В базе нет упражнений."
+                    keepFocusAfterSelect={false}
                 />
 
                 <div>

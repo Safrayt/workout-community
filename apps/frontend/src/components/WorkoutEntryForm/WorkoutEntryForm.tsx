@@ -15,11 +15,20 @@ import { listFavoriteSchemes } from "../../api/schemes";
 import { useExerciseMaxes } from "../../hooks/useExerciseMaxes";
 import {
     canUseAsTemplate,
-    hasExercises,
-    isUntouchedTemplate,
     schemeFromTemplate,
-    schemeSignature,
 } from "../../utils/diaryScheme";
+import {
+    addPart,
+    afterManualEdit,
+    findProgramPart,
+    isPartUntouched,
+    partMatches,
+    removeLibraryLink,
+    removePart,
+    replacePart,
+    type IncomingPart,
+    type SchemeState,
+} from "../../utils/schemeParts";
 
 import "../../styles/components/checkbox-grid.css";
 
@@ -99,6 +108,10 @@ import type { ReactNode } from "react";
 
 /** Сколько избранных площадок показывать для быстрого выбора. */
 const FAVORITE_QUICK_PICK_LIMIT = 4;
+
+/** Сколько разных схем из избранного можно добавить в одну запись
+ *  (то же ограничение на сервере: routers/diary.py). */
+const MAX_LIBRARY_SCHEMES_PER_ENTRY = 20;
 
 type WorkoutEntryFormProps = {
     /**
@@ -330,82 +343,85 @@ export default function WorkoutEntryForm({
         );
     }
 
-    function setScheme(
-        scheme: ProgramScheme | undefined,
-        schemeTemplate: string | undefined,
-        keepLibraryScheme = true
-    ) {
-        setEntry((current) => ({
-            ...current,
-            scheme,
-            schemeTemplate,
-            // Привязка к схеме из раздела «Схемы» живёт, пока в записи
-            // остаётся её схема: убрали схему или заменили другой —
-            // привязка снимается.
-            ...(scheme && keepLibraryScheme
-                ? {}
-                : { librarySchemeId: undefined, librarySchemeName: undefined }),
-        }));
+    /** Применяет изменение схемы записи к состоянию формы. */
+    function updateSchemeState(change: (current: SchemeState) => SchemeState) {
+        setEntry((current) => ({ ...current, ...change(current) }));
         setErrors((current) =>
             current.filter((error) => error.field !== "scheme")
         );
     }
 
+    /** Комплексы схемы с новыми id — в том виде, в каком они лягут в запись. */
+    function incomingPart(
+        kind: IncomingPart["kind"],
+        source: ProgramScheme,
+        librarySchemeId?: string
+    ): IncomingPart {
+        return {
+            kind,
+            name: source.name.trim(),
+            librarySchemeId,
+            blocks: schemeFromTemplate(source, maxes).blocks,
+        };
+    }
+
     /**
-     * Человек выбрал другую схему программы (или сбросил выбор). Пустую
-     * и нетронутую схему записи заменяем молча; свою — только с согласия.
+     * Человек выбрал другую схему программы (или сбросил выбор). Схема
+     * программы — одна из частей схемы записи: её заменяем (свою правку в
+     * ней — только с согласия), а остальные схемы и свои комплексы не
+     * трогаем. Если схемы программы в записи ещё не было, она встаёт в
+     * начало.
      */
     function followProgramScheme(selected: ProgramScheme | undefined) {
-        const isUntouched = isUntouchedTemplate(
-            entry.scheme,
-            entry.schemeTemplate
-        );
+        const programPart = findProgramPart(entry.schemeParts);
 
         if (!selected || !canUseAsTemplate(selected)) {
             // Подставленное из прежней схемы больше не к месту.
-            if (isUntouched) {
-                setScheme(undefined, undefined);
+            if (programPart && isPartUntouched(entry.scheme, programPart)) {
+                updateSchemeState((current) =>
+                    removePart(current, programPart.id)
+                );
             }
 
             return;
         }
 
-        const next = schemeFromTemplate(selected, maxes);
-        const signature = schemeSignature(next);
+        const incoming = incomingPart("program", selected);
+
+        if (!programPart) {
+            updateSchemeState((current) => addPart(current, incoming, "start"));
+
+            return;
+        }
+
+        if (partMatches(entry.scheme, programPart, incoming.blocks)) {
+            return;
+        }
 
         if (
-            entry.scheme &&
-            hasExercises(entry.scheme) &&
-            !isUntouched &&
-            schemeSignature(entry.scheme) !== signature &&
+            !isPartUntouched(entry.scheme, programPart) &&
             !window.confirm(
-                "Заменить вашу схему в записи выбранной схемой программы? " +
-                    "Всё, что вы заполнили в схеме записи, пропадёт.\n\n" +
-                    "«Отмена» — оставить свою схему."
+                "Заменить схему программы в записи выбранной схемой? " +
+                    "Всё, что вы заполнили в ней, пропадёт. Остальные " +
+                    "схемы в записи не изменятся.\n\n" +
+                    "«Отмена» — оставить как есть."
             )
         ) {
             return;
         }
 
-        setScheme(next, signature, false);
+        updateSchemeState((current) =>
+            replacePart(current, programPart.id, incoming)
+        );
     }
 
     /**
-     * Человек выбрал схему из избранных схем: подставляем её в схему
-     * записи (свою, если она есть, — только с согласия) и привязываем к
-     * ней запись. Сброс выбора только снимает привязку, схему записи не
-     * трогает.
+     * Человек выбрал схему из избранных схем: её комплексы добавляются в
+     * конец схемы записи, а запись привязывается к этой схеме (попадает в
+     * историю её выполнения). Ничего из того, что уже есть в схеме записи,
+     * не заменяется.
      */
-    function pickFavoriteScheme(schemeId: string | undefined) {
-        if (!schemeId) {
-            setEntry((current) => ({
-                ...current,
-                librarySchemeId: undefined,
-                librarySchemeName: undefined,
-            }));
-            return;
-        }
-
+    function addFavoriteScheme(schemeId: string) {
         const picked = favoriteSchemes.find((item) => item.id === schemeId);
 
         if (!picked) {
@@ -419,33 +435,28 @@ export default function WorkoutEntryForm({
             return;
         }
 
-        const next = schemeFromTemplate(picked.scheme, maxes);
-        const signature = schemeSignature(next);
+        const alreadyLinked = entry.librarySchemes?.some(
+            (item) => item.id === picked.id
+        );
 
         if (
-            entry.scheme &&
-            hasExercises(entry.scheme) &&
-            !isUntouchedTemplate(entry.scheme, entry.schemeTemplate) &&
-            schemeSignature(entry.scheme) !== signature &&
-            !window.confirm(
-                `Заменить вашу схему в записи схемой «${picked.name}»? ` +
-                    "Всё, что вы заполнили в схеме записи, пропадёт.\n\n" +
-                    "«Отмена» — оставить свою схему."
-            )
+            !alreadyLinked &&
+            (entry.librarySchemes?.length ?? 0) >= MAX_LIBRARY_SCHEMES_PER_ENTRY
         ) {
+            window.alert(
+                "В запись можно добавить не больше " +
+                    `${MAX_LIBRARY_SCHEMES_PER_ENTRY} разных схем из избранного.`
+            );
             return;
         }
 
-        setEntry((current) => ({
-            ...current,
-            scheme: next,
-            schemeTemplate: signature,
-            librarySchemeId: picked.id,
-            librarySchemeName: picked.name,
-        }));
-        setErrors((current) =>
-            current.filter((error) => error.field !== "scheme")
-        );
+        const incoming: IncomingPart = {
+            ...incomingPart("library", picked.scheme, picked.id),
+            // Название — как в каталоге, а не то, что внутри схемы.
+            name: picked.name,
+        };
+
+        updateSchemeState((current) => addPart(current, incoming, "end"));
     }
 
     function handleSubmit() {
@@ -637,23 +648,40 @@ export default function WorkoutEntryForm({
             <Section title="Схема">
                 <WorkoutEntryScheme
                     scheme={entry.scheme}
-                    schemeTemplate={entry.schemeTemplate}
+                    schemeParts={entry.schemeParts}
+                    librarySchemes={entry.librarySchemes}
                     programScheme={
                         entry.programId && entry.programSchemeId
                             ? selectedProgramScheme
                             : undefined
                     }
                     favoriteSchemes={favoriteSchemes}
-                    librarySchemeId={entry.librarySchemeId}
-                    librarySchemeName={entry.librarySchemeName}
-                    onPickFavoriteScheme={pickFavoriteScheme}
-                    onChange={(scheme, schemeTemplate) =>
-                        // Правка схемы записи привязку к схеме из раздела
-                        // «Схемы» не снимает; новая подстановка — снимает.
-                        setScheme(
-                            scheme,
-                            schemeTemplate,
-                            schemeTemplate === entry.schemeTemplate
+                    onAddFavoriteScheme={addFavoriteScheme}
+                    onApplyProgramScheme={() =>
+                        followProgramScheme(selectedProgramScheme)
+                    }
+                    onRemovePart={(partId) =>
+                        updateSchemeState((current) =>
+                            removePart(current, partId)
+                        )
+                    }
+                    onRemoveLibraryLink={(schemeId) =>
+                        updateSchemeState((current) =>
+                            removeLibraryLink(current, schemeId)
+                        )
+                    }
+                    onClear={() =>
+                        updateSchemeState(() => ({
+                            scheme: undefined,
+                            schemeParts: undefined,
+                            librarySchemes: undefined,
+                        }))
+                    }
+                    // Правка в конструкторе: части подстраиваются под
+                    // оставшиеся комплексы.
+                    onChange={(scheme) =>
+                        updateSchemeState((current) =>
+                            afterManualEdit(current, scheme)
                         )
                     }
                 />

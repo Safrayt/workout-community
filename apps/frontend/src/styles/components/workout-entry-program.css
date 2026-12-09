@@ -25,6 +25,11 @@
     padding: var(--space-3);
 }
 
+/* Несколько схем подряд (схемы из раздела «Схемы» в одной записи). */
+.workout-entry-program__item + .workout-entry-program__item {
+    margin-top: var(--space-2);
+}
+
 .workout-entry-program__info {
     display: flex;
     flex-direction: column;

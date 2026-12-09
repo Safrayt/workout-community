@@ -199,8 +199,11 @@ export default function WorkoutEntryDetails() {
             programSchemeId: entry.programSchemeId ?? "",
             programVersionId: entry.programVersionId,
             scheme: entry.scheme,
-            librarySchemeId: entry.librarySchemeId,
-            librarySchemeName: entry.librarySchemeName,
+            // Привязки без схемы (её удалили) в форму не переносим: они
+            // уже ничего не дают, а название осталось бы в истории записи.
+            librarySchemes: entry.librarySchemes
+                ?.filter((item) => item.id !== undefined)
+                .map((item) => ({ id: item.id as string, name: item.name })),
             title: entry.title,
             description: entry.description ?? "",
             photos:
@@ -293,11 +296,8 @@ export default function WorkoutEntryDetails() {
                 showMuscles={!entry.scheme}
             />
 
-            {/* Схема из раздела «Схемы», по которой шла тренировка */}
-            <WorkoutEntryLibraryScheme
-                schemeId={entry.librarySchemeId}
-                schemeName={entry.librarySchemeName}
-            />
+            {/* Схемы из раздела «Схемы», по которым шла тренировка */}
+            <WorkoutEntryLibraryScheme schemes={entry.librarySchemes} />
 
             {/* Компактный preview площадки (UX §16–18, §27) */}
             <WorkoutEntryPlaygroundPreview

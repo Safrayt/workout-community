@@ -12,7 +12,7 @@ from app.auth import (
 from app.database import get_session
 from app.files import delete_image, save_image
 from app.models import User
-from app.models_diary import WorkoutEntry
+from app.models_diary import WorkoutEntry, WorkoutEntrySchemeLink
 from app.models_exercise import ExerciseDB
 from app.models_scheme_series import SchemeSeriesItem
 from app.models_scheme import (
@@ -98,9 +98,9 @@ def _to_reads(
     )
     uses: Dict[int, int] = dict(
         session.exec(
-            select(WorkoutEntry.library_scheme_id, func.count())
-            .where(WorkoutEntry.library_scheme_id.in_(ids))
-            .group_by(WorkoutEntry.library_scheme_id)
+            select(WorkoutEntrySchemeLink.scheme_id, func.count())
+            .where(WorkoutEntrySchemeLink.scheme_id.in_(ids))
+            .group_by(WorkoutEntrySchemeLink.scheme_id)
         ).all()
     )
     favorited: set[int] = (
@@ -469,6 +469,15 @@ def delete_scheme_row(row: SchemeDB, session: Session) -> None:
         entry.library_scheme_id = None
         session.add(entry)
 
+    # Названия в связях остаются, пропадает только ссылка на схему.
+    for link in session.exec(
+        select(WorkoutEntrySchemeLink).where(
+            WorkoutEntrySchemeLink.scheme_id == row.id
+        )
+    ).all():
+        link.scheme_id = None
+        session.add(link)
+
     for favorite in session.exec(
         select(SchemeFavorite).where(SchemeFavorite.scheme_id == row.id)
     ).all():
@@ -584,7 +593,11 @@ def list_scheme_uses(
 
     entries = session.exec(
         select(WorkoutEntry)
-        .where(WorkoutEntry.library_scheme_id == scheme_id)
+        .join(
+            WorkoutEntrySchemeLink,
+            WorkoutEntrySchemeLink.entry_id == WorkoutEntry.id,
+        )
+        .where(WorkoutEntrySchemeLink.scheme_id == scheme_id)
         .order_by(WorkoutEntry.date.desc(), WorkoutEntry.created_at.desc())
     ).all()
 

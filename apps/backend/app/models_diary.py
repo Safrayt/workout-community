@@ -129,6 +129,48 @@ class WorkoutEntry(WorkoutEntryBase, table=True):
         back_populates="entry"
     )
 
+    # Все схемы из раздела «Схемы», добавленные в запись (их можно
+    # «стакать» друг за другом). library_scheme_id/library_scheme_name
+    # выше — это первая из них, они оставлены для старых клиентов и
+    # держатся в согласии с этим списком (routers/diary.py:
+    # _apply_library_schemes). Порядок — как в схеме записи; selectin —
+    # чтобы лента не делала отдельный запрос на каждую запись.
+    library_schemes: List["WorkoutEntrySchemeLink"] = Relationship(
+        back_populates="entry",
+        sa_relationship_kwargs={
+            "cascade": "all, delete-orphan",
+            "lazy": "selectin",
+            "order_by": "WorkoutEntrySchemeLink.position",
+        },
+    )
+
+
+class WorkoutEntrySchemeLink(SQLModel, table=True):
+    """
+    Связь записи дневника со схемой из раздела «Схемы»: по ней запись
+    попадает в историю выполнения схемы и в счётчик её использований.
+    Одна запись — не больше одной связи с одной и той же схемой.
+    Название — снимок на момент записи; если схему потом удалят,
+    scheme_id обнуляется, а название остаётся.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    entry_id: int = Field(foreign_key="workoutentry.id", index=True)
+    scheme_id: Optional[int] = Field(
+        default=None, foreign_key="scheme.id", index=True
+    )
+    scheme_name: str = ""
+    position: int = 0
+
+    entry: Optional[WorkoutEntry] = Relationship(
+        back_populates="library_schemes"
+    )
+
+
+class WorkoutEntrySchemeLinkRead(SQLModel):
+    scheme_id: Optional[int] = None
+    scheme_name: str = ""
+
 
 class WorkoutEntryCreate(WorkoutEntryBase):
     playground_id: Optional[int] = None
@@ -151,8 +193,13 @@ class WorkoutEntryCreate(WorkoutEntryBase):
     # (app/diary_scheme.normalize_diary_scheme).
     scheme: Optional[dict] = None
 
-    # Схема из раздела «Схемы»; название сервер берёт из неё сам.
+    # Схема из раздела «Схемы»; название сервер берёт из неё сам. Для
+    # старых клиентов: новый клиент присылает library_scheme_ids.
     library_scheme_id: Optional[int] = None
+
+    # Схемы из раздела «Схемы», добавленные в запись, в порядке
+    # добавления. Если передан, library_scheme_id игнорируется.
+    library_scheme_ids: Optional[List[int]] = None
 
 
 class WorkoutEntryUpdate(SQLModel):
@@ -179,6 +226,10 @@ class WorkoutEntryUpdate(SQLModel):
     # Не передана — привязка не меняется; null — снять привязку к схеме
     # из раздела «Схемы».
     library_scheme_id: Optional[int] = None
+
+    # Не передан — привязки не меняются; список (в том числе пустой)
+    # заменяет их целиком. Если передан, library_scheme_id игнорируется.
+    library_scheme_ids: Optional[List[int]] = None
 
     # Как clear_diary_entry у ComplexCompletionUpdate в
     # models_complex.py: JSON null не отличить от "поле не передано"
@@ -216,6 +267,7 @@ class WorkoutEntryRead(WorkoutEntryBase):
     scheme: Optional[dict] = None
     library_scheme_id: Optional[int] = None
     library_scheme_name: Optional[str] = None
+    library_schemes: List[WorkoutEntrySchemeLinkRead] = []
     created_at: UtcDatetime
     photos: List[WorkoutEntryPhotoRead] = []
 
