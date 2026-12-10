@@ -30,6 +30,12 @@
     color: var(--color-text-secondary);
 }
 
+.program-scheme-run__topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
 .program-scheme-run__abort {
     padding: 0;
 

@@ -7,6 +7,7 @@ import {
 } from "react-router-dom";
 
 import Button from "../../components/ui/Button/Button";
+import Switch from "../../components/ui/Switch/Switch";
 import ComplexRunResult from "../../components/ComplexRunResult/ComplexRunResult";
 
 import "../../styles/components/program-scheme-run.css";
@@ -17,6 +18,7 @@ import { useProgramScheme } from "../../hooks/useProgramScheme";
 import { useResolvedPlan } from "../../hooks/useResolvedPlan";
 import { buildActualScheme } from "../../utils/actualScheme";
 import { useWakeLock } from "../../hooks/useWakeLock";
+import { useRunPhotoPreference } from "../../hooks/useRunPhotoPreference";
 import type { Complex } from "../../types/complex";
 import type { Exercise } from "../../types/exercise";
 import {
@@ -351,6 +353,8 @@ function IntroScreen({
     saved,
     isAdjusted,
     prepareTo,
+    showPhoto,
+    onShowPhotoChange,
     onStart,
     onResume,
 }: {
@@ -362,6 +366,10 @@ function IntroScreen({
 
     /** Страница настройки схемы; у комплексов её нет. */
     prepareTo?: string;
+
+    /** Показывать ли фото упражнений во время прохождения. */
+    showPhoto: boolean;
+    onShowPhotoChange: (value: boolean) => void;
     onStart: () => void;
     onResume: () => void;
 }) {
@@ -422,6 +430,14 @@ function IntroScreen({
                         ))
                 }
             </div>
+
+            <Switch
+                id="program-scheme-run-show-photo"
+                checked={showPhoto}
+                onChange={onShowPhotoChange}
+                label="Показывать фото упражнений"
+                description="Можно переключить и во время прохождения"
+            />
 
             <div className="program-scheme-run__actions">
                 {
@@ -514,6 +530,7 @@ function WorkScreen({
     nextStep,
     name,
     exercises,
+    showPhoto,
     state,
     now,
     nameOf,
@@ -529,6 +546,9 @@ function WorkScreen({
     name: string;
     /** Упражнения шага: у EMOM «все вместе» их несколько. */
     exercises: Exercise[];
+
+    /** Показывать ли фото упражнения (настройка человека). */
+    showPhoto: boolean;
     state: RunState;
     now: number;
     nameOf: (item: ProgramBlockItem) => string;
@@ -571,7 +591,11 @@ function WorkScreen({
                 !step.together && renderWeight(step)
             }
 
-            <ExercisePhoto key={step.index} exercises={exercises} />
+            {
+                showPhoto && (
+                    <ExercisePhoto key={step.index} exercises={exercises} />
+                )
+            }
 
             {
                 isTimed && timerStarted ? (
@@ -1085,6 +1109,8 @@ export function RunScreen({
 
     useWakeLock(state !== null);
 
+    const [showPhoto, setShowPhoto] = useRunPhotoPreference();
+
     // Прогресс сохраняется при каждом изменении.
     useEffect(() => {
         if (state) {
@@ -1353,6 +1379,8 @@ export function RunScreen({
                 saved={saved}
                 isAdjusted={isAdjusted}
                 prepareTo={prepareTo}
+                showPhoto={showPhoto}
+                onShowPhotoChange={setShowPhoto}
                 onStart={handleStart}
                 onResume={handleResume}
             />
@@ -1401,13 +1429,24 @@ export function RunScreen({
 
                 {
                     state.phase !== "finished" && (
-                        <button
-                            type="button"
-                            className="program-scheme-run__abort"
-                            onClick={handleAbort}
-                        >
-                            Прервать
-                        </button>
+                        <span className="program-scheme-run__topbar-actions">
+                            <button
+                                type="button"
+                                className="program-scheme-run__abort"
+                                aria-pressed={showPhoto}
+                                onClick={() => setShowPhoto(!showPhoto)}
+                            >
+                                {showPhoto ? "Скрыть фото" : "Показать фото"}
+                            </button>
+
+                            <button
+                                type="button"
+                                className="program-scheme-run__abort"
+                                onClick={handleAbort}
+                            >
+                                Прервать
+                            </button>
+                        </span>
                     )
                 }
             </div>
@@ -1441,6 +1480,7 @@ export function RunScreen({
                             (exercise): exercise is Exercise =>
                                 exercise !== undefined
                         )}
+                        showPhoto={showPhoto}
                         state={state}
                         now={now}
                         nameOf={nameOf}
