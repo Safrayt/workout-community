@@ -386,8 +386,6 @@ export default function ComplexDetails() {
                                         <Link
                                             to={`/knowledge/exercises/${exercise.id}`}
                                             className="complex-details__exercise-link"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
                                         >
                                             {exercise.name}
                                         </Link>

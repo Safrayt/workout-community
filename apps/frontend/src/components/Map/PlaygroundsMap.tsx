@@ -60,13 +60,6 @@ type PlaygroundsMapProps = {
     /** Текст кнопки-ссылки в popup — по умолчанию "Подробнее". */
     detailsLinkLabel?: string;
 
-    /**
-     * Открывать страницу по кнопке в popup в новой вкладке, а не в этой
-     * же. По умолчанию false. Нужно там, где на странице есть состояние,
-     * которое не хочется терять (например, фильтры в базе упражнений).
-     */
-    openDetailsInNewTab?: boolean;
-
     /** id маркера, подсвечиваемого при наведении на карточку в списке. */
     hoveredMarkerId?: string;
 
@@ -418,7 +411,6 @@ export default function PlaygroundsMap({
     onMarkerClick,
     showDetailsLink = true,
     detailsLinkLabel = "Подробнее",
-    openDetailsInNewTab = false,
     hoveredMarkerId,
     selectedMarkerId,
     focusMarkerId,
@@ -451,11 +443,7 @@ export default function PlaygroundsMap({
     const detailsLinkLabelRef = useRef(detailsLinkLabel);
 
     function openDetails(url: string) {
-        if (openDetailsInNewTab) {
-            window.open(url, "_blank", "noopener,noreferrer");
-        } else {
-            navigate(url);
-        }
+        navigate(url);
     }
 
     const openDetailsRef = useRef(openDetails);

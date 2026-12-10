@@ -4,6 +4,9 @@ import Section from "../../components/ui/Section/Section";
 import InfoSection from "../../components/ui/InfoSection/InfoSection";
 import MyEventsSection from "../../components/MyEventsSection/MyEventsSection";
 
+import "../../styles/components/events-list.css";
+import "../../styles/components/profile.css";
+
 import {
     useEvents,
 } from "../../context/EventContext";

@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import type { MouseEvent } from "react";
 
 import type { SystemFeedItem } from "../../types/homeFeedRecord";
@@ -61,6 +61,8 @@ export default function SystemFeedCard({
     feedRecord,
     playgrounds,
 }: SystemFeedCardProps) {
+    const navigate = useNavigate();
+
     const { record, author } = feedRecord;
 
     const isEvent = record.type === "event_created";
@@ -84,6 +86,10 @@ export default function SystemFeedCard({
     );
 
     function goToRecord() {
+        navigate(recordUrl);
+    }
+
+    function openRecordInNewTab() {
         window.open(recordUrl, "_blank", "noopener,noreferrer");
     }
 
@@ -94,7 +100,14 @@ export default function SystemFeedCard({
     return (
         <article
             className="workout-entry-card home-feed-card home-feed-card--system"
-            onClick={goToRecord}
+            onClick={(event) => {
+                // Ctrl/Cmd + клик — в новой вкладке, как у обычной ссылки.
+                if (event.ctrlKey || event.metaKey) {
+                    openRecordInNewTab();
+                } else {
+                    goToRecord();
+                }
+            }}
             onAuxClick={(event) => {
                 // Средний клик по вложенной ссылке (автор, площадка)
                 // браузер обрабатывает сам — карточку открывать не нужно.
@@ -102,7 +115,7 @@ export default function SystemFeedCard({
 
                 if (event.button === 1 && !insideLink) {
                     event.preventDefault();
-                    goToRecord();
+                    openRecordInNewTab();
                 }
             }}
             role="link"

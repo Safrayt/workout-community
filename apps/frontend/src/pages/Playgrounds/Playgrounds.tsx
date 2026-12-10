@@ -4,8 +4,8 @@ import "../../styles/components/playgrounds-list.css";
 
 import { usePlaygrounds } from "../../context/PlaygroundContext";
 
-import { Link } from "react-router-dom";
-import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useMemo, useState } from "react";
 
 import Button from "../../components/ui/Button/Button";
 import ActionGroup from "../../components/ui/ActionGroup/ActionGroup";
@@ -28,6 +28,8 @@ import {
     filterPlaygrounds,
     hasActivePlaygroundFilters,
     countActivePlaygroundFilters,
+    parsePlaygroundFilters,
+    writePlaygroundFilters,
 } from "../../utils/playgroundFilters";
 import { pluralizeRu } from "../../utils/pluralize";
 
@@ -38,11 +40,30 @@ export default function Playgrounds() {
         isLoading,
     } = usePlaygrounds();
 
-    const [filters, setFilters] =
-        useState(emptyPlaygroundFilters);
+    // Фильтры хранятся в адресе страницы (?size=…&surface=…&equipment=…
+    // &amenities=…): они переживают переход на страницу площадки и
+    // возврат кнопкой «Назад» (как в базе упражнений).
+    const [searchParams, setSearchParams] = useSearchParams();
 
+    const filters = useMemo(
+        () => parsePlaygroundFilters(searchParams),
+        [searchParams]
+    );
+
+    function setFilters(next: typeof filters) {
+        // replace: каждое нажатие на фильтр не должно засорять историю
+        // браузера — «Назад» должен уводить со страницы, а не
+        // перебирать выбранные пункты.
+        setSearchParams(
+            (current) => writePlaygroundFilters(current, next),
+            { replace: true }
+        );
+    }
+
+    // Если страницу открыли с уже выбранными фильтрами (возврат назад,
+    // ссылка), панель сразу раскрыта — видно, по чему отфильтрован список.
     const [filtersOpen, setFiltersOpen] =
-        useState(false);
+        useState(() => hasActivePlaygroundFilters(filters));
 
     const [hoveredPlaygroundId, setHoveredPlaygroundId] =
         useState<string | null>(null);
@@ -89,7 +110,6 @@ export default function Playgrounds() {
                 selectedMarkerId={selectedPlaygroundId ?? undefined}
                 focusMarkerId={focusPlaygroundId ?? undefined}
                 onMarkerClick={(marker) => setSelectedPlaygroundId(marker.id)}
-                openDetailsInNewTab
                 initialCenter={EURASIA_MAP_CENTER}
                 initialZoom={EURASIA_MAP_ZOOM}
             />

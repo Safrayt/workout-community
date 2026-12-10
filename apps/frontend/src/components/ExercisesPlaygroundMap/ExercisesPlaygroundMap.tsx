@@ -50,7 +50,6 @@ export default function ExercisesPlaygroundMap({
             focusMarkerId={initialPlayground?.id}
             onMarkerClick={(marker) => onSelectPlayground(marker.id)}
             detailsLinkLabel="Страница площадки"
-            openDetailsInNewTab
             initialCenter={
                 initialPlayground
                     ? [

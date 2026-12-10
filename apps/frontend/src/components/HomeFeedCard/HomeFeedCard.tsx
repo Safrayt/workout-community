@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import type { MouseEvent } from "react";
 
 import type { HomeFeedRecord } from "../../types/homeFeedRecord";
@@ -52,12 +52,10 @@ const MAX_FEED_DESCRIPTION_LENGTH = 100;
  * комментариев — самостоятельные ссылки: клик по ним не должен
  * также срабатывать как клик по карточке (§24).
  *
- * Запись открывается в новой вкладке: так лента (с выбранной
- * вкладкой, подгруженными записями и положением прокрутки) остаётся
- * на месте, и можно открыть несколько записей подряд. Поскольку
- * карточка — не настоящая ссылка (внутри неё есть другие ссылки,
- * вкладывать их нельзя), новую вкладку открываем вручную, в том числе
- * по клику средней кнопкой мыши.
+ * Запись открывается в этой же вкладке. Поскольку карточка — не
+ * настоящая ссылка (внутри неё есть другие ссылки, вкладывать их
+ * нельзя), переход делаем вручную; в новую вкладку запись открывается
+ * по Ctrl/Cmd + клику и клику средней кнопкой мыши.
  *
  * Пометка "Скрыто приватностью" показывается, если у автора
  * diary_visible=false — специального флага "это вкладка
@@ -70,6 +68,8 @@ const MAX_FEED_DESCRIPTION_LENGTH = 100;
 export default function HomeFeedCard({
     feedRecord,
 }: HomeFeedCardProps) {
+    const navigate = useNavigate();
+
     const { record, author, playground, commentsCount } = feedRecord;
 
     const recordUrl = getDiaryRecordUrl(record, author.nickname);
@@ -104,6 +104,10 @@ export default function HomeFeedCard({
     );
 
     function goToRecord() {
+        navigate(recordUrl);
+    }
+
+    function openRecordInNewTab() {
         window.open(recordUrl, "_blank", "noopener,noreferrer");
     }
 
@@ -114,7 +118,14 @@ export default function HomeFeedCard({
     return (
         <article
             className="workout-entry-card home-feed-card"
-            onClick={goToRecord}
+            onClick={(event) => {
+                // Ctrl/Cmd + клик — в новой вкладке, как у обычной ссылки.
+                if (event.ctrlKey || event.metaKey) {
+                    openRecordInNewTab();
+                } else {
+                    goToRecord();
+                }
+            }}
             // Средняя кнопка мыши — как у обычной ссылки: открыть в
             // новой вкладке (у настоящих ссылок внутри карточки — автор,
             // площадка — это работает само, их клик сюда не доходит).
@@ -125,7 +136,7 @@ export default function HomeFeedCard({
 
                 if (event.button === 1 && !insideLink) {
                     event.preventDefault();
-                    goToRecord();
+                    openRecordInNewTab();
                 }
             }}
             role="link"

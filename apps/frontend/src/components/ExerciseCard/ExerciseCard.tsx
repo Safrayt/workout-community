@@ -161,12 +161,8 @@ export default function ExerciseCard({
                     {targetMuscles.map((muscle) => muscleGroupLabels[muscle]).join(", ")}
                 </p>
 
-                {/* Страница упражнения открывается в новой вкладке: список
-                    с настроенными фильтрами остаётся в этой. */}
                 <Link
                     to={`/knowledge/exercises/${id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
                     className="exercise-card__link"
                     onClick={(event) => event.stopPropagation()}
                 >

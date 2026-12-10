@@ -148,8 +148,6 @@ export default function ExerciseFilters({
                                 selectedPlayground ? (
                                     <Link
                                         to={`/playgrounds/${selectedPlayground.id}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
                                     >
                                         <strong>{selectedPlayground.name}</strong>
                                     </Link>

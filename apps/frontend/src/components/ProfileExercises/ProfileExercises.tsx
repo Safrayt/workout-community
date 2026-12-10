@@ -73,8 +73,6 @@ export default function ProfileExercises({
             <ActionGroup>
                 <Link
                     to={getUserExercisesPath(nickname)}
-                    target="_blank"
-                    rel="noopener noreferrer"
                 >
                     <Button variant="secondary">
                         {isOwnProfile ? "Все мои упражнения" : "Все упражнения"}

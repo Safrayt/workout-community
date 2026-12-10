@@ -46,8 +46,8 @@ type ProgramSchemeContentProps = {
  * (pages/ProgramSchemeDetails). Только отображение — никакой
  * интерпретации того, что ввёл автор (п.18 документа).
  *
- * Упражнения из базы — ссылки на их страницы в новой вкладке (страница
- * схемы остаётся открытой); свои упражнения автора — обычный текст.
+ * Упражнения из базы — ссылки на их страницы; свои упражнения автора —
+ * обычный текст.
  */
 export default function ProgramSchemeContent({
     scheme: source,
@@ -84,8 +84,6 @@ export default function ProgramSchemeContent({
         return exercise ? (
             <Link
                 to={`/knowledge/exercises/${exercise.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
                 className="program-scheme-content__link"
             >
                 {exercise.name}

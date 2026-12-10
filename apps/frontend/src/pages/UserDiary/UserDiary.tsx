@@ -14,6 +14,8 @@ import {
 } from "../../utils/comments";
 
 import "../../styles/components/diary.css";
+import "../../styles/components/events-list.css";
+import "../../styles/components/profile.css";
 
 import {
     useWorkoutDiary,

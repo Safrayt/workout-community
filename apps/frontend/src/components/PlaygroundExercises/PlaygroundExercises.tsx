@@ -28,8 +28,6 @@ export default function PlaygroundExercises({ playground }: Props) {
                 to={`/knowledge/exercises?playground=${encodeURIComponent(
                     playground.id
                 )}`}
-                target="_blank"
-                rel="noopener noreferrer"
             >
                 <Button variant="outline">
                     Посмотреть доступные упражнения

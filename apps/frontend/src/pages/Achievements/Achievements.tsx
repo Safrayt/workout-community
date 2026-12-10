@@ -7,6 +7,8 @@ import Button from "../../components/ui/Button/Button";
 import AchievementCard from "../../components/AchievementCard/AchievementCard";
 
 import "../../styles/components/achievements-grid.css";
+import "../../styles/components/events-list.css";
+import "../../styles/components/profile.css";
 
 import {
     useCurrentUser,

@@ -174,7 +174,7 @@ const MAX_PLAYGROUND_ID_LENGTH = 100;
 /** Длиннее названия упражнения запрос быть не может — ограничиваем и ввод, и ссылку. */
 export const MAX_EXERCISE_QUERY_LENGTH = 100;
 
-function parseList<T extends string>(
+export function parseList<T extends string>(
     value: string | null,
     allowed: readonly T[]
 ): T[] {

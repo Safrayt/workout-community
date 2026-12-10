@@ -190,9 +190,7 @@ export default function ComplexSchemeView({
                                                                     <Link
                                                                         to={`/knowledge/exercises/${exercise.id}`}
                                                                         className="scheme-view__link"
-                                                                        title="Открыть описание упражнения (в новой вкладке)"
-                                                                        target="_blank"
-                                                                        rel="noopener noreferrer"
+                                                                        title="Открыть описание упражнения"
                                                                     >
                                                                         {name}
                                                                     </Link>
