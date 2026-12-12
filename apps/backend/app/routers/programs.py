@@ -14,6 +14,7 @@ from app.files import delete_image, save_image
 from app.models import User
 from app.models_diary import WorkoutEntry
 from app.models_exercise import ExerciseDB
+from app.models_program_series import ProgramSeriesItem
 from app.notifications import notify_mentions
 from app.models_program import (
     PROGRAM_IMAGE_SUBFOLDER,
@@ -399,6 +400,12 @@ def delete_program(
         select(ProgramFavorite).where(ProgramFavorite.program_id == program_id)
     ).all():
         session.delete(favorite)
+
+    # Программа пропадает и из серий; сами серии остаются.
+    for item in session.exec(
+        select(ProgramSeriesItem).where(ProgramSeriesItem.program_id == program_id)
+    ).all():
+        session.delete(item)
 
     session.flush()
 

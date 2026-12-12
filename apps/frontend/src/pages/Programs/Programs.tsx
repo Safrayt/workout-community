@@ -5,6 +5,7 @@ import Select from "../../components/ui/Select/Select";
 import Input from "../../components/ui/Input/Input";
 import Button from "../../components/ui/Button/Button";
 import ProgramCard from "../../components/ProgramCard/ProgramCard";
+import ProgramSeriesSection from "../../components/ProgramSeriesCard/ProgramSeriesSection";
 
 import "../../styles/components/programs-page.css";
 
@@ -106,6 +107,8 @@ export default function Programs() {
                     </Button>
                 </Link>
             </div>
+
+            <ProgramSeriesSection />
 
             <Input
                 id="program-search"

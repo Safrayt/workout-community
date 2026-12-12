@@ -18,6 +18,7 @@ from app.routers import (
     external,
     notifications,
     playgrounds,
+    program_series,
     programs,
     reviews,
     scheme_series,
@@ -94,6 +95,7 @@ app.include_router(complexes.router)
 app.include_router(exercises.router)
 app.include_router(articles.router)
 app.include_router(programs.router)
+app.include_router(program_series.router)
 app.include_router(schemes.router)
 app.include_router(scheme_series.router)
 app.include_router(external.router)

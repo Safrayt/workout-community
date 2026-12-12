@@ -414,6 +414,41 @@ export const router = createBrowserRouter([
           handle: { title: "Программы", description: "Программы тренировок для воркаута и калистеники: структура, версии и обсуждение.", guest: ["programs"] } satisfies RouteHandle,
       },
       {
+          // Серии программ: просмотр открыт и гостям, управление — администратору.
+          path: "programs/series",
+          lazy: lazyPage(() => import("../pages/ProgramSeriesList/ProgramSeriesList")),
+          handle: { title: "Серии программ", guest: [] } satisfies RouteHandle,
+      },
+      {
+          path: "programs/series/create",
+          handle: { title: "Новая серия" } satisfies RouteHandle,
+          lazy: lazyPage(
+              () => import("../pages/ProgramSeriesForm/ProgramSeriesForm"),
+              (Page) => (
+                  <RequireAdmin redirectTo="/programs">
+                      <Page />
+                  </RequireAdmin>
+              )
+          ),
+      },
+      {
+          path: "programs/series/:id",
+          lazy: lazyPage(() => import("../pages/ProgramSeriesDetails/ProgramSeriesDetails")),
+          handle: { guest: [] } satisfies RouteHandle,
+      },
+      {
+          path: "programs/series/:id/edit",
+          handle: { title: "Редактирование серии" } satisfies RouteHandle,
+          lazy: lazyPage(
+              () => import("../pages/ProgramSeriesForm/ProgramSeriesForm"),
+              (Page) => (
+                  <RequireAdmin redirectTo="/programs">
+                      <Page />
+                  </RequireAdmin>
+              )
+          ),
+      },
+      {
           path: "programs/create",
           handle: { title: "Новая программа" } satisfies RouteHandle,
           lazy: lazyPage(() => import("../pages/ProgramCreate/ProgramCreate")),

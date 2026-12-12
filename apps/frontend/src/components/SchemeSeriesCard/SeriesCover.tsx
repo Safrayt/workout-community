@@ -1,7 +1,10 @@
-import type { SchemeSeries } from "../../types/schemeSeries";
+/** Годится и серии схем, и серии программ: нужны только название и обложка. */
+type SeriesCoverProps = {
+    series: { name: string; coverUrl?: string };
+};
 
 /** Квадратная обложка серии; без картинки — спокойная заглушка с первой буквой. */
-export default function SeriesCover({ series }: { series: SchemeSeries }) {
+export default function SeriesCover({ series }: SeriesCoverProps) {
     return (
         <div className="series-cover">
             {
