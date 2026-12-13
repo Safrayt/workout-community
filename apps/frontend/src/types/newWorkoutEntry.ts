@@ -31,6 +31,10 @@ export type WorkoutEntryPrefill = Partial<
 > & {
     librarySchemeId?: string;
     librarySchemeName?: string;
+
+    /** Несколько схем из раздела «Схемы» сразу — при копировании схемы
+     *  из другой записи (utils/copyEntryScheme). */
+    librarySchemes?: NewWorkoutEntryLibraryScheme[];
 };
 
 /** Заготовка после разбора (utils/diaryDraft.parseWorkoutPrefill): то,

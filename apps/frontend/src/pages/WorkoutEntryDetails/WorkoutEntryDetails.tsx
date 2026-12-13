@@ -37,6 +37,9 @@ import {
     useCurrentUser,
 } from "../../context/CurrentUserContext";
 
+import { usePrograms } from "../../context/ProgramContext";
+import { buildCopyPrefill } from "../../utils/copyEntryScheme";
+
 import {
     getWorkoutEntryById,
 } from "../../utils/workoutEntries";
@@ -52,6 +55,10 @@ export default function WorkoutEntryDetails() {
 
     const [mode, setMode] =
         useState<"view" | "edit">("view");
+
+    const [isCopying, setIsCopying] = useState(false);
+
+    const { programs } = usePrograms();
 
     const {
         entries,
@@ -165,6 +172,35 @@ export default function WorkoutEntryDetails() {
         });
     }
 
+    // «Создать запись с этой схемой»: новая запись с копией схемы этой записи (чужой или своей)
+    // (и её связями с программой и схемами). Своя запись в дневнике
+    // открывается через /diary/create/workout, как после прохождения схемы.
+    async function handleCopyScheme() {
+        if (!entry) {
+            return;
+        }
+
+        setIsCopying(true);
+
+        try {
+            const workoutPrefill = await buildCopyPrefill(entry, programs);
+
+            if (!workoutPrefill) {
+                window.alert("В этой записи нет схемы, которую можно скопировать.");
+                return;
+            }
+
+            navigate("/diary/create/workout", {
+                state: { workoutPrefill },
+            });
+        } catch (error: unknown) {
+            console.error("Не удалось скопировать схему:", error);
+            window.alert("Не удалось скопировать схему. Попробуйте ещё раз.");
+        } finally {
+            setIsCopying(false);
+        }
+    }
+
     function handleDelete() {
         const confirmed = window.confirm(
             "Удалить эту запись? Это действие нельзя отменить."
@@ -276,6 +312,8 @@ export default function WorkoutEntryDetails() {
             {/* Схема тренировки — что сделано на самом деле */}
             <WorkoutEntryRecordScheme
                 scheme={entry.scheme}
+                onCopy={handleCopyScheme}
+                isCopying={isCopying}
             />
 
             {/* Сгенерированный блок выполненных комплексов (см. UX-документ

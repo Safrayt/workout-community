@@ -113,6 +113,22 @@ export function parseWorkoutPrefill(
                 : "";
 
         prefill.librarySchemes = [{ id: libraryId, name: libraryName }];
+    } else if (Array.isArray(fields.librarySchemes)) {
+        const items = fields.librarySchemes.filter(
+            (item): item is NewWorkoutEntryLibraryScheme =>
+                Boolean(item) &&
+                typeof item === "object" &&
+                typeof (item as { id?: unknown }).id === "string" &&
+                Boolean((item as { id: string }).id) &&
+                typeof (item as { name?: unknown }).name === "string"
+        );
+
+        if (items.length > 0) {
+            // Части схемы не создаём: из записи не видно, какие комплексы
+            // от какой схемы, — вся схема считается «своей» (как при
+            // правке существующей записи).
+            prefill.librarySchemes = items;
+        }
     }
 
     if (scheme && hasExercises(scheme)) {
