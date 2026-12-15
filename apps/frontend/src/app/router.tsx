@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 
 import ProtectedLayout from "./ProtectedLayout";
 import RootLayout from "../components/layout/RootLayout";
+import RouteErrorElement from "../components/ErrorBoundary/RouteErrorElement";
 import Layout from "../components/layout/Layout";
 import type { RouteHandle } from "./guestAccess";
 
@@ -42,6 +43,10 @@ export const router = createBrowserRouter([
     // Общий корень без адреса: заголовки вкладок (RouteMeta) для всех
     // страниц, в том числе вне основного Layout (вход, политика).
     element: <RootLayout />,
+    // Ошибка загрузки страницы (чаще всего — вкладка осталась со
+    // старой версии сайта после деплоя) вместо технического экрана
+    // React Router. См. RouteErrorElement.
+    errorElement: <RouteErrorElement />,
     // Пока загружается файл первой открытой страницы (страницы
     // подгружаются лениво, см. lazyPage), вместо пустого экрана.
     HydrateFallback: PageLoading,
