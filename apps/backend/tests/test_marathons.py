@@ -2,11 +2,13 @@
 Марафоны: /marathons — кто идёт в зачёт, видимость, заморозка итога.
 """
 
+import io
 from datetime import timedelta
 
 import pytest
 from sqlmodel import select
 
+from app import files
 from app import marathons as logic
 from app.models import User
 from app.models_exercise import ExerciseDB as Exercise
@@ -307,3 +309,40 @@ def test_goal_hint_and_current(client, people, ids):
 
     marathon = _create(client, admin)
     assert client.get("/marathons/current", headers=boris).json()["id"] == marathon["id"]
+
+
+@pytest.fixture(name="upload_root")
+def upload_root_fixture(tmp_path, monkeypatch):
+    """Пишем в tmp_path, а не в настоящую uploads/ рядом с кодом."""
+    monkeypatch.setattr(files, "UPLOAD_ROOT", tmp_path)
+    (tmp_path / "marathon-descriptions").mkdir()
+
+    return tmp_path
+
+
+def _png_bytes() -> bytes:
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (40, 30), "red").save(buffer, format="PNG")
+
+    return buffer.getvalue()
+
+
+def test_description_images_are_only_own_uploads(client, people, upload_root):
+    admin, boris, _ = people
+    marathon = _create(client, admin)
+    url = f"/marathons/{marathon['id']}"
+    file = {"file": ("a.png", _png_bytes(), "image/png")}
+
+    assert client.post(f"{url}/images", files=file, headers=boris).status_code == 403
+    image = client.post(f"{url}/images", files=file, headers=admin).json()["url"]
+
+    def put(description):
+        return client.put(
+            url, json=_payload(description=description), headers=admin
+        ).status_code
+
+    assert put("![a](https://example.com/a.png)") == 422
+    assert put(f"## Как участвовать\n\n![a]({image})") == 200
+    assert put("без картинки") == 200

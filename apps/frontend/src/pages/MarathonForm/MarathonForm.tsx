@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import MarathonExercisePicker from "../../components/Marathon/MarathonExercisePicker";
 import Button from "../../components/ui/Button/Button";
 import Input from "../../components/ui/Input/Input";
-import Textarea from "../../components/ui/Textarea/Textarea";
+import MarkdownEditor from "../../components/MarkdownEditor/MarkdownEditor";
 
 import "../../styles/components/marathons.css";
 
@@ -12,11 +12,14 @@ import {
     getMarathon,
     getMarathonGoalHint,
     saveMarathon,
+    uploadMarathonImage,
 } from "../../api/marathons";
 import { useExercises } from "../../context/ExerciseContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import type { Marathon, MarathonUnit, NewMarathon } from "../../types/marathon";
 import { formatAmountWithUnit } from "../../utils/marathon";
+
+const MAX_MARATHON_DESCRIPTION_LENGTH = 30_000;
 
 const EMPTY: NewMarathon = {
     name: "",
@@ -111,12 +114,19 @@ function Form({ existing }: { existing?: Marathon }) {
                     required
                     onChange={(event) => change({ name: event.target.value })}
                 />
-                <Textarea
+                <MarkdownEditor
                     id="marathon-description"
-                    label="Описание"
-                    rows={3}
+                    label="Описание (необязательно)"
+                    kind="marathon"
                     value={value.description}
-                    onChange={(event) => change({ description: event.target.value })}
+                    onChange={(description) => change({ description })}
+                    onUploadImage={
+                        existing &&
+                        ((file) => uploadMarathonImage(existing.id, file))
+                    }
+                    imagesUnavailableHint="Картинки можно добавить после создания марафона — на странице его редактирования."
+                    maxLength={MAX_MARATHON_DESCRIPTION_LENGTH}
+                    rows={12}
                 />
                 <div className="marathon-dates">
                     <Input

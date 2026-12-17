@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import MarathonBar from "../../components/Marathon/MarathonBar";
+import LazyMarkdownContent from "../../components/MarkdownContent/LazyMarkdownContent";
 import Avatar from "../../components/ui/Avatar/Avatar";
 import Button from "../../components/ui/Button/Button";
 
@@ -179,7 +180,12 @@ export default function MarathonDetails() {
                     {statusLabel(marathon, getTodayDateString())}
                 </p>
                 {marathon.description && (
-                    <p className="marathon-page__description">{marathon.description}</p>
+                    <div className="marathon-page__description">
+                        <LazyMarkdownContent
+                            source={marathon.description}
+                            preserveLineBreaks
+                        />
+                    </div>
                 )}
                 {marathon.exercisesChangedAt && (
                     <p className="marathon-muted">

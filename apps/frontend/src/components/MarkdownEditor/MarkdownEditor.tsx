@@ -52,7 +52,7 @@ type MarkdownEditorProps = {
     imagesUnavailableHint?: string;
 
     /** Чьё это описание: влияет на подсказки и вид предпросмотра. */
-    kind?: "article" | "program" | "scheme";
+    kind?: "article" | "program" | "scheme" | "marathon";
 
     /** Предел длины текста (по умолчанию как у статьи). */
     maxLength?: number;
@@ -115,10 +115,13 @@ export default function MarkdownEditor({
     // Описание схемы устроено как описание программы: новая строка —
     // перенос, название вводится отдельным полем.
     const isScheme = kind === "scheme";
-    const isProgram = kind === "program" || isScheme;
+    const isMarathon = kind === "marathon";
+    const isProgram = kind === "program" || isScheme || isMarathon;
     const subjectTitle = isScheme
         ? "Название схемы"
-        : isProgram
+        : isMarathon
+          ? "Название марафона"
+          : isProgram
           ? "Название программы"
           : "Название статьи";
     const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -538,6 +541,8 @@ export default function MarkdownEditor({
                             {
                                 isScheme
                                     ? "Здесь появится описание схемы, каким его увидят читатели."
+                                    : isMarathon
+                                    ? "Здесь появится описание марафона, каким его увидят участники."
                                     : isProgram
                                     ? "Здесь появится описание программы, каким его увидят читатели."
                                     : "Здесь появится текст статьи, каким его увидят читатели."

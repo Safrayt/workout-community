@@ -21,7 +21,7 @@ import "../../styles/components/markdown-content.css";
  * слежения за читателями, и файлы, которые однажды пропадут.
  */
 const ARTICLE_IMAGE_PATH =
-    /^\/uploads\/(?:articles|program-descriptions|scheme-descriptions)\/[0-9a-f]{32}\.(?:jpg|png|webp)$/;
+    /^\/uploads\/(?:articles|program-descriptions|scheme-descriptions|marathon-descriptions)\/[0-9a-f]{32}\.(?:jpg|png|webp)$/;
 
 /**
  * Если внутри <pre> лежит блок "carousel" (см. utils/articleCarousel.ts),

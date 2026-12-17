@@ -13,6 +13,7 @@
 """
 
 import enum
+import re
 from datetime import date, datetime, timezone
 from typing import List, Optional
 
@@ -25,7 +26,16 @@ from app.utc import UtcDatetime
 GRACE_DAYS = 7
 
 MAX_MARATHON_NAME_LENGTH = 80
-MAX_MARATHON_DESCRIPTION_LENGTH = 2000
+# Описание — Markdown, как у схемы и программы. Картинки загружает
+# администратор в uploads/marathon-descriptions/ (POST
+# /marathons/{id}/images); другие адреса картинок не принимаются.
+MAX_MARATHON_DESCRIPTION_LENGTH = 30_000
+MARATHON_IMAGE_SUBFOLDER = "marathon-descriptions"
+MARATHON_IMAGE_URL_RE = re.compile(
+    r"/uploads/marathon-descriptions/[0-9a-f]{32}\.(?:jpg|png|webp)"
+)
+# Картинка в Markdown: ![описание](адрес "подсказка"). Берём только адрес.
+MARKDOWN_IMAGE_RE = re.compile(r"!\[[^\]]*\]\(\s*<?([^)\s>]+)")
 MAX_MARATHON_DAYS = 366
 MAX_MARATHON_GOAL = 100_000_000
 # За сколько дней считается подсказка для цели.
@@ -148,6 +158,17 @@ class MarathonDetailsRead(MarathonRead):
     parts: List[MarathonPartRead]
     participants: List[MarathonParticipantRead]
     feed: List[MarathonFeedItem]
+
+
+def marathon_description_images(description: str) -> set[str]:
+    return {
+        match.group(0)
+        for match in MARATHON_IMAGE_URL_RE.finditer(description or "")
+    }
+
+
+class MarathonImageRead(SQLModel):
+    url: str
 
 
 class MarathonGoalHint(SQLModel):

@@ -136,6 +136,23 @@ export async function deleteMarathon(id: string): Promise<void> {
     await apiFetch<void>(`/marathons/${id}`, { method: "DELETE" });
 }
 
+/** Картинка для описания марафона; возвращает адрес для текста. */
+export async function uploadMarathonImage(
+    id: string,
+    file: File
+): Promise<string> {
+    const formData = new FormData();
+
+    formData.append("file", file);
+
+    const response = await apiFetch<{ url: string }>(`/marathons/${id}/images`, {
+        method: "POST",
+        body: formData,
+    });
+
+    return response.url;
+}
+
 /** Сколько все вместе сделали по этому набору за последние дни. */
 export async function getMarathonGoalHint(
     unit: MarathonUnit,

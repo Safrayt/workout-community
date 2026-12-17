@@ -24,7 +24,6 @@
 }
 
 .marathon-page__description {
-    white-space: pre-line;
     overflow-wrap: anywhere;
 }
 

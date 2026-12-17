@@ -1,16 +1,20 @@
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, get_args
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlmodel import Session, select
 
 from app import marathons as logic
 from app.auth import ensure_admin, get_current_user
 from app.database import get_session
+from app.files import delete_image, save_image
 from app.models import User
 from app.models_exercise import ExerciseDB as Exercise, MovementType
 from app.models_marathon import (
     HINT_DAYS,
+    MARATHON_IMAGE_SUBFOLDER,
+    MARATHON_IMAGE_URL_RE,
+    MARKDOWN_IMAGE_RE,
     MAX_MARATHON_DAYS,
     MAX_MARATHON_DESCRIPTION_LENGTH,
     MAX_MARATHON_GOAL,
@@ -21,11 +25,13 @@ from app.models_marathon import (
     MarathonFeedExercise,
     MarathonFeedItem,
     MarathonGoalHint,
+    MarathonImageRead,
     MarathonParticipantRead,
     MarathonPartRead,
     MarathonRead,
     MarathonSelection,
     MarathonStatus,
+    marathon_description_images,
 )
 
 router = APIRouter(prefix="/marathons", tags=["marathons"])
@@ -53,6 +59,17 @@ def _get_or_404(marathon_id: int, session: Session, viewer: User) -> MarathonDB:
     logic.freeze_if_due(session, row)
 
     return row
+
+
+def _delete_unreferenced_images(session: Session, urls: set[str]) -> None:
+    """Удаляет картинки, на которые не ссылается ни один марафон."""
+    for url in urls:
+        still_used = session.exec(
+            select(MarathonDB.id).where(MarathonDB.description.contains(url)).limit(1)
+        ).first()
+
+        if still_used is None:
+            delete_image(url)
 
 
 def _checked_selection(
@@ -99,6 +116,13 @@ def _checked(
         raise _invalid(
             f"Описание — не длиннее {MAX_MARATHON_DESCRIPTION_LENGTH} знаков"
         )
+
+    for url in MARKDOWN_IMAGE_RE.findall(values["description"]):
+        if not MARATHON_IMAGE_URL_RE.fullmatch(url):
+            raise _invalid(
+                "В описании можно использовать только картинки, "
+                "загруженные через редактор"
+            )
 
     if data.end_date < data.start_date:
         raise _invalid("Окончание не может быть раньше начала")
@@ -335,12 +359,17 @@ def update_marathon(
     ):
         row.exercises_changed_at = datetime.now(timezone.utc)
 
+    images_before = marathon_description_images(row.description)
+
     for key, value in values.items():
         setattr(row, key, value)
 
     session.add(row)
     session.commit()
     session.refresh(row)
+    _delete_unreferenced_images(
+        session, images_before - marathon_description_images(row.description)
+    )
 
     return _read(session, row, admin)
 
@@ -351,5 +380,25 @@ def delete_marathon(
     session: Session = Depends(get_session),
     admin: User = Depends(_require_admin),
 ) -> None:
-    session.delete(_get_or_404(marathon_id, session, admin))
+    row = _get_or_404(marathon_id, session, admin)
+    images = marathon_description_images(row.description)
+    session.delete(row)
     session.commit()
+    _delete_unreferenced_images(session, images)
+
+
+@router.post(
+    "/{marathon_id}/images",
+    response_model=MarathonImageRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_marathon_image(
+    marathon_id: int,
+    file: UploadFile = File(...),
+    session: Session = Depends(get_session),
+    admin: User = Depends(_require_admin),
+) -> MarathonImageRead:
+    """Картинка для описания: редактор вставляет её адрес в текст."""
+    _get_or_404(marathon_id, session, admin)
+
+    return MarathonImageRead(url=await save_image(file, MARATHON_IMAGE_SUBFOLDER))
