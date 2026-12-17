@@ -18,6 +18,7 @@ from sqlmodel import Session, select
 from app.models import User
 from app.models_article import ArticleDB
 from app.files import delete_image
+from app.marathons import forget_user
 from app.models_complex import ComplexCompletion, ComplexComment
 from app.models_diary import Comment, DiaryNote, PersonalTag, WorkoutEntry
 from app.models_event import Event, EventComment, EventRegistration
@@ -198,6 +199,9 @@ def delete_user_completely(
     ).all():
         article.author_id = None
         session.add(article)
+
+    # Замороженные итоги марафонов: суммы остаются, id пользователя — нет.
+    forget_user(session, target.id)
 
     # 5. И сам пользователь. Файл аватара удаляем с диска только
     #    вместе с ним — после успешного коммита ниже, а не раньше, чтобы

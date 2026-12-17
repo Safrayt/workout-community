@@ -342,6 +342,41 @@ export const router = createBrowserRouter([
           lazy: lazyPage(() => import("../pages/AdminUsers/AdminUsers")),
       },
       {
+          // Марафоны — только для вошедших (нет guest в handle).
+          path: "marathons",
+          handle: { title: "Марафоны" } satisfies RouteHandle,
+          lazy: lazyPage(() => import("../pages/Marathons/Marathons")),
+      },
+      {
+          path: "marathons/create",
+          handle: { title: "Новый марафон" } satisfies RouteHandle,
+          lazy: lazyPage(
+              () => import("../pages/MarathonForm/MarathonForm"),
+              (Page) => (
+                  <RequireAdmin redirectTo="/marathons">
+                      <Page />
+                  </RequireAdmin>
+              )
+          ),
+      },
+      {
+          path: "marathons/:id",
+          handle: { title: "Марафон" } satisfies RouteHandle,
+          lazy: lazyPage(() => import("../pages/MarathonDetails/MarathonDetails")),
+      },
+      {
+          path: "marathons/:id/edit",
+          handle: { title: "Редактирование марафона" } satisfies RouteHandle,
+          lazy: lazyPage(
+              () => import("../pages/MarathonForm/MarathonForm"),
+              (Page) => (
+                  <RequireAdmin redirectTo="/marathons">
+                      <Page />
+                  </RequireAdmin>
+              )
+          ),
+      },
+      {
           // Каталог схем — отдельных схем, не входящих в программы. Открыт
           // и гостям (публичные схемы); «Личные», «Избранные» и создание — для
           // вошедших (см. pages/Schemes).

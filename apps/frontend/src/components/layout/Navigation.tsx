@@ -8,7 +8,7 @@ import Avatar from "../ui/Avatar/Avatar";
 import { KNOWLEDGE_LINKS } from "../../constants/knowledge";
 
 /**
- * Схемы и программы — оба про структурированный тренировочный
+ * Схемы, программы и марафоны — про структурированный тренировочный
  * контент (а не про конкретную тренировку в дневнике или конкретное
  * место/событие), поэтому в узком меню они спрятаны за один пункт
  * "Тренировки", а не занимают два отдельных места в верхней строке.
@@ -19,6 +19,7 @@ import { KNOWLEDGE_LINKS } from "../../constants/knowledge";
 const TRAINING_LINKS = [
     { to: "/schemes", label: "Схемы" },
     { to: "/programs", label: "Программы" },
+    { to: "/marathons", label: "Марафоны" },
 ];
 
 function IconBurger() {

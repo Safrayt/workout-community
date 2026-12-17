@@ -14,6 +14,7 @@ import { buildDiaryRecords } from "../../utils/diaryRecords";
 
 import HomeActivityMap from "../../components/HomeActivityMap/HomeActivityMap";
 import HomeFeed from "../../components/HomeFeed/HomeFeed";
+import MarathonHomeCard from "../../components/Marathon/MarathonHomeCard";
 import Button from "../../components/ui/Button/Button";
 
 import "../../styles/components/home.css";
@@ -75,6 +76,8 @@ export default function Home() {
                     </Button>
                 </Link>
             </div>
+
+            <MarathonHomeCard />
 
             <HomeActivityMap
                 playgrounds={playgrounds}
