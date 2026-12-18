@@ -30,6 +30,7 @@ import type {
     ExerciseStats,
     ExerciseWorkout,
 } from "../types/exerciseStats";
+import type { ProgramUsage } from "../types/programUsage";
 
 // =====================================================================
 // Записи тренировок
@@ -480,6 +481,49 @@ async function fetchExerciseStats(userId: string): Promise<ExerciseStats[]> {
                 reps: load.reps,
                 seconds: load.seconds,
             })),
+        })),
+    }));
+}
+
+type ApiProgramUsage = {
+    program_id: number;
+    workouts: number;
+    first_date: string;
+    last_date: string;
+    schemes: {
+        scheme_id: string | null;
+        section_id: string | null;
+        name: string;
+        count: number;
+        first_date: string;
+        last_date: string;
+        last_entry_id: number;
+    }[];
+};
+
+/**
+ * Программы, по которым пользователь тренировался, и сколько раз он
+ * отмечал каждую схему; первыми — те, по которым тренировались позже
+ * всего. Закрытый дневник — 403.
+ */
+export async function getProgramStats(userId: string): Promise<ProgramUsage[]> {
+    const data = await apiFetch<ApiProgramUsage[]>(
+        `/diary/program-stats${buildQuery({ user_id: userId })}`
+    );
+
+    return data.map((program) => ({
+        programId: String(program.program_id),
+        workouts: program.workouts,
+        firstDate: program.first_date,
+        lastDate: program.last_date,
+        schemes: program.schemes.map((scheme) => ({
+            schemeId: scheme.scheme_id ?? undefined,
+            sectionId: scheme.section_id ?? undefined,
+            name: scheme.name,
+            count: scheme.count,
+            firstDate: scheme.first_date,
+            lastDate: scheme.last_date,
+            lastEntryId: scheme.last_entry_id,
         })),
     }));
 }

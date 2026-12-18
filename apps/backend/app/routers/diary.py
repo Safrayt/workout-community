@@ -34,6 +34,7 @@ from app.files import UPLOAD_ROOT, delete_image, save_image
 from app.models import User
 from app.models_notification import NotificationType
 from app.models_playground import Playground
+from app.program_stats import build_program_usage
 from app.notifications import notify_mentions, notify_new_comment
 from app.models_program import ProgramDB, ProgramVersionDB
 from app.models_scheme import SchemeDB, can_view_scheme
@@ -65,6 +66,7 @@ from app.models_diary import (
     PersonalTagCreate,
     PersonalTagRead,
     PersonalTagUpdate,
+    ProgramUsageRead,
     TimeOfDay,
     WorkoutEntry,
     WorkoutEntryCreate,
@@ -678,6 +680,37 @@ def get_exercise_stats(
             reverse=True,
         )
     ]
+
+
+@router.get("/program-stats", response_model=List[ProgramUsageRead])
+def get_program_stats(
+    user_id: int,
+    session: Session = Depends(get_session),
+    viewer: Optional[User] = Depends(get_optional_current_user),
+) -> List[ProgramUsageRead]:
+    """
+    Программы, по которым пользователь тренировался: сколько записей дневника
+    с отмеченной программой, за какой период и сколько раз отмечена каждая
+    схема — для отметок на страницах программ и раздела «Мои программы».
+    Первыми идут программы, по которым тренировались позже всего.
+    Приватность та же, что у списка записей: закрытый дневник виден только
+    владельцу, а записи «только мне» — только владельцу и администратору.
+    """
+    owner = _get_target_user_or_404(user_id, session)
+    _check_diary_visible(owner, viewer)
+
+    entries = [
+        entry
+        for entry in session.exec(
+            select(WorkoutEntry).where(
+                WorkoutEntry.user_id == user_id,
+                WorkoutEntry.program_id != None,  # noqa: E711
+            )
+        ).all()
+        if _is_private_record_visible(entry.user_id, entry.is_private, viewer)
+    ]
+
+    return build_program_usage(entries)
 
 
 # Самый длинный период для карты мышц (месяц с запасом): запрос читает записи

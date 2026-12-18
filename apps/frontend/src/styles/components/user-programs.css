@@ -1,0 +1,108 @@
+/* Раздел «Мои программы» (pages/UserPrograms, components/UserProgramCard). */
+
+.user-programs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--space-4);
+
+    margin-bottom: var(--space-4);
+}
+
+@media (max-width: 640px) {
+    .user-programs-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.user-program-card {
+    min-width: 0;
+}
+
+.user-program-card__period {
+    font-weight: 400;
+    color: var(--color-text-secondary);
+}
+
+.user-program-card__progress-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.user-program-card__progress-label {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+}
+
+.user-program-card__progress {
+    width: 100%;
+    height: 8px;
+    accent-color: var(--color-primary);
+}
+
+.user-program-card__summary {
+    cursor: pointer;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--color-primary);
+}
+
+.user-program-card__sections {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+}
+
+.user-program-card__section {
+    margin: 0 0 var(--space-1);
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+}
+
+.user-program-card__schemes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: var(--space-2) 0 0;
+    padding: 0;
+
+    list-style: none;
+}
+
+.user-program-card__sections .user-program-card__schemes {
+    margin-top: 0;
+}
+
+.user-program-card__scheme {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
+
+    font-size: var(--font-size-sm);
+}
+
+.user-program-card__scheme-name {
+    color: var(--color-text);
+}
+
+a.user-program-card__scheme-name:hover {
+    color: var(--color-primary);
+}
+
+.user-program-card__scheme-mark {
+    color: var(--color-primary-dark);
+}
+
+.user-program-card__scheme--empty .user-program-card__scheme-name,
+.user-program-card__scheme--empty .user-program-card__scheme-mark {
+    color: var(--color-text-secondary);
+}
+
+.user-program-card__other {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+}

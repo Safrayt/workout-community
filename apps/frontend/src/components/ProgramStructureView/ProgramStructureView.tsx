@@ -10,6 +10,10 @@ import { useExercises } from "../../context/ExerciseContext";
 import { getComplexMuscles } from "../../utils/complexMuscles";
 import { getSchemeExercises } from "../../utils/programExercises";
 import { pluralizeRu } from "../../utils/pluralize";
+import {
+    formatMarkDate,
+    type ProgramStructureUsage,
+} from "../../utils/programUsage";
 
 type ProgramStructureViewProps = {
     structure: ProgramStructure;
@@ -20,6 +24,13 @@ type ProgramStructureViewProps = {
      * версии — "/programs/<id>/versions/<id версии>".
      */
     schemeLinkBase: string;
+
+    /**
+     * Отметки вошедшего пользователя из его дневника: у схем — сколько раз
+     * и когда последний раз, у разделов — сколько схем отмечено. Не
+     * передан — плашки как раньше (гость, страница версии).
+     */
+    usage?: ProgramStructureUsage;
 };
 
 /**
@@ -39,10 +50,15 @@ type ProgramStructureViewProps = {
  * картинка, что на странице схемы: объединение мышц упражнений схемы,
  * выбранных из базы (свои упражнения текстом в расчёт не входят). Если
  * в схеме нет ни одного упражнения из базы, миниатюры нет.
+ *
+ * Если передан usage, на плашке схемы видно, сколько раз пользователь её
+ * отмечал и когда в последний раз; схема, отмеченная последней, выделена,
+ * а её раздел раскрыт сразу — чтобы было видно, где человек остановился.
  */
 export default function ProgramStructureView({
     structure,
     schemeLinkBase,
+    usage,
 }: ProgramStructureViewProps) {
     const { exercises } = useExercises();
 
@@ -89,12 +105,17 @@ export default function ProgramStructureView({
             );
             const hasMuscles =
                 muscles.target.length > 0 || muscles.auxiliary.length > 0;
+            const mark = usage?.marks.get(scheme.id);
 
             return (
                 <Link
                     key={scheme.id}
                     to={`${schemeLinkBase}/schemes/${scheme.id}`}
-                    className="program-structure-view__scheme"
+                    className={
+                        mark?.isLast
+                            ? "program-structure-view__scheme program-structure-view__scheme--last"
+                            : "program-structure-view__scheme"
+                    }
                 >
                     <span className="program-structure-view__scheme-text">
                         <span className="program-structure-view__scheme-title">
@@ -113,6 +134,27 @@ export default function ProgramStructureView({
                             scheme.description && (
                                 <span className="program-structure-view__scheme-description">
                                     {scheme.description}
+                                </span>
+                            )
+                        }
+
+                        {
+                            mark && (
+                                <span className="program-structure-view__scheme-mark">
+                                    {
+                                        mark.isLast && (
+                                            <span className="program-structure-view__scheme-last">
+                                                Последняя
+                                            </span>
+                                        )
+                                    }
+
+                                    <span>
+                                        Отмечено {mark.count}{" "}
+                                        {pluralizeRu(mark.count, ["раз", "раза", "раз"])}
+                                        {" · последний раз "}
+                                        {formatMarkDate(mark.lastDate)}
+                                    </span>
                                 </span>
                             )
                         }
@@ -143,10 +185,17 @@ export default function ProgramStructureView({
             {
                 structure.sections.map((section) => {
                     if (hasNamedSections && section.name) {
+                        const markedCount = usage?.markedBySection.get(section.id) ?? 0;
+
                         return (
                             <details
                                 key={section.id}
                                 className="program-structure-view__section"
+                                open={
+                                    section.schemes.some(
+                                        (scheme) => usage?.marks.get(scheme.id)?.isLast
+                                    ) || undefined
+                                }
                             >
                                 <summary className="program-structure-view__section-summary">
                                     <span
@@ -161,6 +210,7 @@ export default function ProgramStructureView({
                                     <span className="program-structure-view__section-count">
                                         {section.schemes.length}{" "}
                                         {pluralizeRu(section.schemes.length, ["схема", "схемы", "схем"])}
+                                        {markedCount > 0 && ` · отмечено ${markedCount}`}
                                     </span>
                                 </summary>
 

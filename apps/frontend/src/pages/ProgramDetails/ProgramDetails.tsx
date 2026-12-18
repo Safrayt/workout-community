@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { usePageMeta } from "../../hooks/usePageMeta";
 import { makeDescription } from "../../utils/pageMeta";
@@ -9,6 +9,7 @@ import Button from "../../components/ui/Button/Button";
 import Avatar from "../../components/ui/Avatar/Avatar";
 import ProgramQuickFacts from "../../components/ProgramQuickFacts/ProgramQuickFacts";
 import ProgramStructureView from "../../components/ProgramStructureView/ProgramStructureView";
+import ProgramUsageSummary from "../../components/ProgramUsageSummary/ProgramUsageSummary";
 import ProgramVersionHistory from "../../components/ProgramVersionHistory/ProgramVersionHistory";
 import ProgramComments from "../../components/ProgramComments/ProgramComments";
 import LazyMarkdownContent from "../../components/MarkdownContent/LazyMarkdownContent";
@@ -26,6 +27,8 @@ import { usePrograms } from "../../context/ProgramContext";
 import { useAuth } from "../../context/CurrentUserContext";
 
 import { useLoginRedirect } from "../../hooks/useLoginRedirect";
+import { useOwnProgramStats } from "../../hooks/useProgramStats";
+import { matchProgramUsage } from "../../utils/programUsage";
 
 import {
     programCategoryLabels,
@@ -46,6 +49,19 @@ export default function ProgramDetails() {
     const [versions, setVersions] = useState<ProgramVersionSummary[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [notFound, setNotFound] = useState(false);
+
+    // Отметки из дневника вошедшего пользователя. Не загрузились или
+    // записей по этой программе нет — страница такая же, как у гостя.
+    const { data: ownStats } = useOwnProgramStats();
+    const usage = useMemo(() => {
+        const programUsage = ownStats?.find(
+            (item) => item.programId === id
+        );
+
+        return programUsage && currentVersion
+            ? matchProgramUsage(currentVersion.structure, programUsage)
+            : undefined;
+    }, [ownStats, id, currentVersion]);
 
     useEffect(() => {
         if (!id) return;
@@ -243,9 +259,12 @@ export default function ProgramDetails() {
                             Структура программы
                         </h2>
 
+                        {usage && <ProgramUsageSummary usage={usage} />}
+
                         <ProgramStructureView
                             structure={currentVersion.structure}
                             schemeLinkBase={`/programs/${program.id}`}
+                            usage={usage}
                         />
                     </section>
                 )

@@ -10,6 +10,7 @@ import ProgramSeriesSection from "../../components/ProgramSeriesCard/ProgramSeri
 import "../../styles/components/programs-page.css";
 
 import { usePrograms } from "../../context/ProgramContext";
+import { useOwnProgramUsageById } from "../../hooks/useProgramStats";
 
 import {
     programCategoryFilterOptions,
@@ -32,6 +33,7 @@ const sortOptions = [
 
 export default function Programs() {
     const { programs, isLoading } = usePrograms();
+    const usageById = useOwnProgramUsageById();
 
     const [difficultyFilter, setDifficultyFilter] = useState<
         ProgramDifficulty | ""
@@ -179,7 +181,11 @@ export default function Programs() {
                     <div className="programs-page__grid">
                         {
                             filteredPrograms.map((program) => (
-                                <ProgramCard key={program.id} program={program} />
+                                <ProgramCard
+                                    key={program.id}
+                                    program={program}
+                                    usage={usageById.get(program.id)}
+                                />
                             ))
                         }
                     </div>

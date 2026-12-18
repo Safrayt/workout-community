@@ -158,3 +158,51 @@
 .program-structure-view__section[open] > .program-structure-view__section-summary .program-structure-view__section-icon {
     transform: rotate(-135deg);
 }
+
+/* Отметки из дневника пользователя: строка под названием схемы, а
+   последняя отмеченная схема выделена рамкой и меткой «Последняя». */
+.program-structure-view__scheme--last {
+    border-color: var(--color-primary);
+}
+
+.program-structure-view__scheme-mark {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-1);
+    color: var(--color-primary-dark);
+    font-size: var(--font-size-sm);
+}
+
+.program-structure-view__scheme-last {
+    padding: 1px var(--space-2);
+    border: 1px solid var(--color-primary);
+    border-radius: 999px;
+    color: var(--color-primary);
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+/* Сводка над структурой программы (components/ProgramUsageSummary). */
+.program-usage-summary {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-bottom: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-left: 3px solid var(--color-primary);
+    border-radius: var(--radius-lg, 14px);
+}
+
+.program-usage-summary__main,
+.program-usage-summary__meta {
+    margin: 0;
+}
+
+.program-usage-summary__meta {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+}

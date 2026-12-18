@@ -479,6 +479,34 @@ class ExerciseStatsRead(SQLModel):
     workouts: List[ExerciseWorkoutRead]
 
 
+class ProgramSchemeUsageRead(SQLModel):
+    """Сколько раз в записях отмечена одна схема программы."""
+
+    # Id схемы в структуре программы. Пусто у старых записей, где название
+    # было набрано вручную: тогда схему можно узнать только по названию.
+    scheme_id: Optional[str] = None
+    section_id: Optional[str] = None
+    # Название схемы на момент последней записи.
+    name: str = ""
+    count: int
+    first_date: date_type
+    last_date: date_type
+    # Последняя по дате (а при равенстве дат — по порядку создания) запись
+    # с этой схемой: по ней находят схему, которую отмечали последней.
+    last_entry_id: int
+
+
+class ProgramUsageRead(SQLModel):
+    """Тренировки пользователя по одной программе."""
+
+    program_id: int
+    # Записей, где отмечена программа (со схемой или без).
+    workouts: int
+    first_date: date_type
+    last_date: date_type
+    schemes: List[ProgramSchemeUsageRead]
+
+
 class MuscleLoadRead(SQLModel):
     """
     Мышцы, которые нагружал пользователь за период — по записям его

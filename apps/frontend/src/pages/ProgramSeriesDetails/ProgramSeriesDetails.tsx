@@ -16,6 +16,7 @@ import {
 } from "../../api/programSeries";
 import { useAuth } from "../../context/CurrentUserContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
+import { useOwnProgramUsageById } from "../../hooks/useProgramStats";
 import { usePageMeta } from "../../hooks/usePageMeta";
 import { programSeriesFacts } from "../../utils/programSeries";
 
@@ -24,6 +25,7 @@ const MAX_OTHER_SERIES = 3;
 export default function ProgramSeriesDetails() {
     const { id = "" } = useParams();
     const { user } = useAuth();
+    const usageById = useOwnProgramUsageById();
 
     const { data, error, isLoading } = useAsyncResource(
         `program-series/${id}/${user?.id ?? "guest"}`,
@@ -134,7 +136,10 @@ export default function ProgramSeriesDetails() {
                                                 </span>
                                             )
                                         }
-                                        <ProgramCard program={program} />
+                                        <ProgramCard
+                                            program={program}
+                                            usage={usageById.get(program.id)}
+                                        />
                                     </div>
                                 ))
                             }

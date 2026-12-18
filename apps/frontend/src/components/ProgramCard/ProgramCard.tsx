@@ -8,18 +8,26 @@ import Avatar from "../ui/Avatar/Avatar";
 import "../../styles/components/program-card.css";
 
 import type { Program } from "../../types/program";
+import type { ProgramUsage } from "../../types/programUsage";
 
 import {
     programCategoryLabels,
     programDifficultyLabels,
 } from "../../constants/programTypes";
 import { markdownToPlainText } from "../../utils/markdownPlain";
+import { formatMarkDate } from "../../utils/programUsage";
 
 type ProgramCardProps = {
     program: Program;
+
+    /**
+     * Тренировки смотрящего по этой программе (из его дневника). Не
+     * передано — у него их нет или он гость: строки на карточке не будет.
+     */
+    usage?: ProgramUsage;
 };
 
-export default function ProgramCard({ program }: ProgramCardProps) {
+export default function ProgramCard({ program, usage }: ProgramCardProps) {
     const plainDescription = markdownToPlainText(program.description);
 
     return (
@@ -78,6 +86,18 @@ export default function ProgramCard({ program }: ProgramCardProps) {
                 <span>Тренировок: {program.trainingsCount}</span>
                 <span>В избранном: {program.favoritesCount}</span>
             </div>
+
+            {
+                // «Тренировок» выше — всех пользователей, эта строка — только
+                // смотрящего, поэтому подписана отдельно.
+                usage && (
+                    <p className="program-card__own">
+                        Ваши тренировки: {usage.workouts}
+                        {" · последняя "}
+                        {formatMarkDate(usage.lastDate)}
+                    </p>
+                )
+            }
 
             <Link to={`/programs/${program.id}`} className="program-card__link">
                 <Button variant="outline">Подробнее</Button>

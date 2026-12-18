@@ -342,7 +342,8 @@ export default function Profile() {
                 {
                     canViewDiary ? (
                         <ProfilePrograms
-                            entries={userEntries}
+                            userId={user.id}
+                            nickname={user.nickname}
                             isOwnProfile={isOwnProfile}
                         />
                     ) : (
