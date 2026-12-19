@@ -9,6 +9,7 @@ import ProgramSeriesSection from "../../components/ProgramSeriesCard/ProgramSeri
 
 import "../../styles/components/programs-page.css";
 
+import { useAuth } from "../../context/CurrentUserContext";
 import { usePrograms } from "../../context/ProgramContext";
 import { useOwnProgramUsageById } from "../../hooks/useProgramStats";
 
@@ -18,13 +19,7 @@ import {
 } from "../../constants/programTypes";
 import type { ProgramCategory, ProgramDifficulty } from "../../types/program";
 
-type ScopeFilter = "all" | "favorites";
 type SortOption = "newest" | "popularity";
-
-const scopeFilterOptions = [
-    { value: "all", label: "Все программы" },
-    { value: "favorites", label: "Избранные" },
-];
 
 const sortOptions = [
     { value: "newest", label: "По дате создания" },
@@ -32,20 +27,25 @@ const sortOptions = [
 ];
 
 export default function Programs() {
+    const { user } = useAuth();
     const { programs, isLoading } = usePrograms();
     const usageById = useOwnProgramUsageById();
 
     const [difficultyFilter, setDifficultyFilter] = useState<
         ProgramDifficulty | ""
     >("");
-    // При открытии страницы показываем публичные программы; выбрав
-    // «Любая», можно увидеть и личные.
+    // При открытии страницы выбрано «Все» (пустое значение) — показываем
+    // и публичные, и личные программы.
     const [categoryFilter, setCategoryFilter] = useState<ProgramCategory | "">(
-        "public"
+        ""
     );
-    const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("all");
+    const [favoritesOnly, setFavoritesOnly] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
     const [sortBy, setSortBy] = useState<SortOption>("newest");
+
+    // Гость «Избранные» выбрать не может (чекбокса для него нет), но после
+    // выхода из аккаунта значение могло остаться.
+    const effectiveFavorites = user ? favoritesOnly : false;
 
     const filteredPrograms = useMemo(() => {
         const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -60,7 +60,7 @@ export default function Programs() {
                     return false;
                 }
 
-                if (scopeFilter === "favorites" && !program.isFavoritedByViewer) {
+                if (effectiveFavorites && !program.isFavoritedByViewer) {
                     return false;
                 }
 
@@ -93,7 +93,7 @@ export default function Programs() {
         programs,
         categoryFilter,
         difficultyFilter,
-        scopeFilter,
+        effectiveFavorites,
         searchQuery,
         sortBy,
     ]);
@@ -122,17 +122,6 @@ export default function Programs() {
 
             <div className="programs-page__filters">
                 <Select
-                    id="program-scope-filter"
-                    label="Показать"
-                    value={scopeFilter}
-                    onChange={(event) =>
-                        setScopeFilter(event.target.value as ScopeFilter)
-                    }
-                    options={scopeFilterOptions}
-                    hideEmptyOption
-                />
-
-                <Select
                     id="program-category-filter"
                     label="Категория"
                     value={categoryFilter}
@@ -142,7 +131,7 @@ export default function Programs() {
                         )
                     }
                     options={programCategoryFilterOptions}
-                    emptyOptionLabel="Любая"
+                    emptyOptionLabel="Все"
                 />
 
                 <Select
@@ -168,6 +157,21 @@ export default function Programs() {
                     options={sortOptions}
                     hideEmptyOption
                 />
+
+                {
+                    user && (
+                        <label className="programs-page__favorites">
+                            <input
+                                type="checkbox"
+                                checked={favoritesOnly}
+                                onChange={(event) =>
+                                    setFavoritesOnly(event.target.checked)
+                                }
+                            />
+                            Избранные
+                        </label>
+                    )
+                }
             </div>
 
             {

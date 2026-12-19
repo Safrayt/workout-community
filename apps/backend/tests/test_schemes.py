@@ -448,3 +448,42 @@ def test_personal_category_and_authorship(client: TestClient, session: Session):
         {"category": "personal", "authorship": "x"},
     ):
         assert client.get("/schemes/", params=params, headers=alice).status_code == 422
+
+
+def test_all_category(client: TestClient, session: Session):
+    admin, alice, bob = _setup(client, session)
+
+    public = _create(client, admin, "Публичная", is_public=True).json()["id"]
+    alices = _create(client, alice, "Алисина").json()["id"]
+    bobs = _create(client, bob, "Бобова").json()["id"]
+
+    def ids(params: dict, headers=None) -> list[int]:
+        response = client.get("/schemes/", params=params, headers=headers or {})
+        assert response.status_code == 200, response.text
+        return [item["id"] for item in response.json()]
+
+    # «Все» — публичные и личные, свои и чужие, у любого вошедшего.
+    everything = {public, alices, bobs}
+    assert set(ids({"category": "all"}, alice)) == everything
+    assert set(ids({"category": "all"}, bob)) == everything
+    assert set(ids({"category": "all"}, admin)) == everything
+
+    # Новые сверху.
+    assert ids({"category": "all"}, alice) == [bobs, alices, public]
+
+    # Гость видит в «Все» только публичные, и это не ошибка 401.
+    assert ids({"category": "all"}) == [public]
+
+    # «Избранные» сужают и «Все».
+    client.post(f"/schemes/{bobs}/favorite", headers=alice)
+    assert ids({"category": "all", "favorites": True}, alice) == [bobs]
+
+    # Авторство — только у «Личные»: для «Все» это 422.
+    assert (
+        client.get(
+            "/schemes/",
+            params={"category": "all", "authorship": "mine"},
+            headers=alice,
+        ).status_code
+        == 422
+    )

@@ -55,7 +55,7 @@ export type NewLibraryScheme = {
 };
 
 /** Фильтр «Категория» каталога. */
-export type SchemeCategory = "public" | "mine" | "others" | "personal";
+export type SchemeCategory = "all" | "public" | "mine" | "others" | "personal";
 
 /** Фильтр «Авторство» личных схем. */
 export type SchemeAuthorship = "mine" | "others";

@@ -19,7 +19,16 @@
 .programs-page__filters {
     display: flex;
     flex-wrap: wrap;
+    align-items: flex-end;
     gap: var(--space-4);
+}
+
+.programs-page__favorites {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-bottom: var(--space-2);
+    cursor: pointer;
 }
 
 .programs-page__grid {

@@ -253,6 +253,7 @@ def list_schemes(
     пользователя; «others» — схемы других авторов (публичные и личные).
     «personal» — личные (непубличные) схемы, видны только вошедшим; их можно
     сузить параметром authorship: «mine» — свои, «others» — чужие.
+    «all» — все схемы, доступные смотрящему (гостю — только публичные).
     favorites — только избранные схемы смотрящего.
     """
     if category not in SchemeCategory.ALL:
@@ -288,6 +289,9 @@ def list_schemes(
             statement = statement.where(SchemeDB.author_id == viewer.id)
         elif authorship == SchemeAuthorship.others:
             statement = statement.where(SchemeDB.author_id != viewer.id)
+    elif category == SchemeCategory.all:
+        # Без дополнительных условий: видимость уже ограничена _visible_to.
+        pass
     elif viewer is not None:
         statement = statement.where(SchemeDB.author_id != viewer.id)
 

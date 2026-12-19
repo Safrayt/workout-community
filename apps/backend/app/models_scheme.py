@@ -67,8 +67,11 @@ class SchemeCategory:
     # Личные: непубличные схемы пользователей. Сужаются параметром
     # authorship.
     personal = "personal"
+    # Все схемы, доступные смотрящему: публичные и личные, свои и чужие.
+    # Гостю — только публичные (их ограничивает _visible_to).
+    all = "all"
 
-    ALL = (public, mine, others, personal)
+    ALL = (public, mine, others, personal, all)
 
 
 class SchemeAuthorship:

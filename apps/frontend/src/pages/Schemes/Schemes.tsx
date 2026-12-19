@@ -22,6 +22,7 @@ import type {
 } from "../../types/libraryScheme";
 
 const categoryOptions: { value: SchemeCategory; label: string }[] = [
+    { value: "all", label: "Все" },
     { value: "public", label: "Публичные" },
     { value: "personal", label: "Личные" },
 ];
@@ -62,7 +63,7 @@ type LoadResult = {
 export default function Schemes() {
     const { user } = useAuth();
 
-    const [category, setCategory] = useState<SchemeCategory>("public");
+    const [category, setCategory] = useState<SchemeCategory>("all");
     const [authorship, setAuthorship] = useState<SchemeAuthorship>("others");
     const [query, setQuery] = useState("");
     const [searchBy, setSearchBy] = useState<SearchBy>("title");
@@ -74,8 +75,10 @@ export default function Schemes() {
     const requestKey = `${user?.id ?? "guest"}/${category}/${authorship}/${sort}/${favoritesOnly}`;
     const [result, setResult] = useState<LoadResult | undefined>(undefined);
 
-    // Гость выбрать «Личные» или «Избранные» не может (их нет в интерфейсе),
-    // но после выхода из аккаунта значения могли остаться.
+    // Гость выбрать «Все», «Личные» или «Избранные» не может (для него
+    // доступны только публичные схемы, а «Все» совпало бы с ними), но по
+    // умолчанию выбрано «Все», а после выхода из аккаунта значения могли
+    // остаться.
     const effectiveCategory: SchemeCategory = user ? category : "public";
     const effectiveFavorites = user ? favoritesOnly : false;
 
