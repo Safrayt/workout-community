@@ -107,6 +107,7 @@ function SetRowEditor({
                         label={isEmom ? "Пауза между интервалами" : "Отдых после подхода"}
                         value={row.rest}
                         max={MAX_REST_SECONDS}
+                        zeroLabel={isEmom ? "Без паузы" : "Без отдыха"}
                         onChange={(rest) => onChange({ ...row, rest })}
                     />
                 )
@@ -729,6 +730,7 @@ export default function SchemeBlockExercises({
                                                 label="Отдых перед следующим упражнением"
                                                 value={group.restAfter}
                                                 max={MAX_REST_SECONDS}
+                                                zeroLabel="Без отдыха"
                                                 onChange={(restAfter) =>
                                                     updateGroup(groupIndex, { ...group, restAfter })
                                                 }

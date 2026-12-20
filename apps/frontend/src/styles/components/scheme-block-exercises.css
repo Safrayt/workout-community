@@ -148,6 +148,26 @@
     text-align: center;
 }
 
+/* «Без отдыха» рядом со временем: небольшая кнопка, не поле. */
+.scheme-block__clock {
+    flex-wrap: wrap;
+}
+
+.scheme-block__button--small {
+    margin-left: var(--space-1);
+    padding: 0 var(--space-2);
+
+    font-size: var(--font-size-xs, 0.8125rem);
+    white-space: nowrap;
+}
+
+/* Отдых уже выставлен в 0:00 — кнопка показывает, что он «выключен». */
+.scheme-block__button--active {
+    font-weight: 600;
+    color: var(--color-primary-dark);
+    border-color: var(--color-primary);
+}
+
 .scheme-block__locked {
     display: flex;
     align-items: center;

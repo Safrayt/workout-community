@@ -495,3 +495,67 @@
     align-items: flex-start;
     gap: var(--space-2);
 }
+
+/* --- Упражнения подряд, без отдыха ---------------------------------------- */
+
+/* Рабочий экран: все упражнения круга (сета) списком. */
+.program-scheme-run__lap-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+
+    list-style: none;
+}
+
+.program-scheme-run__lap-item {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3);
+
+    text-align: center;
+
+    background: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.program-scheme-run__lap-name {
+    margin: 0;
+
+    font-size: var(--font-size-lg);
+    font-weight: 700;
+}
+
+.program-scheme-run__lap-target {
+    margin: 0;
+
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+/* Фото в списке — меньше, чем на экране одного упражнения. */
+.program-scheme-run__lap-item .program-scheme-run__media {
+    max-height: 22vh;
+}
+
+/* Экран отдыха и конец: поле результата для каждого упражнения. */
+.program-scheme-run__lap-results {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.program-scheme-run__lap-results:not(.program-scheme-run__lap-results--single)
+    .program-scheme-run__lap-result {
+    padding: var(--space-3);
+
+    background: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}

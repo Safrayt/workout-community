@@ -130,11 +130,16 @@ export function ClockField({
     value,
     max,
     onChange,
+    zeroLabel,
 }: {
     label: string;
     value: number | undefined;
     max: number;
     onChange: (seconds: number | undefined) => void;
+
+    /** Подпись кнопки, которая ставит 0:00 одним нажатием (для отдыха:
+     *  «Без отдыха»). Нет — кнопки нет. */
+    zeroLabel?: string;
 }) {
     const minutes = value === undefined ? undefined : Math.floor(value / 60);
     const seconds = value === undefined ? undefined : value % 60;
@@ -168,6 +173,24 @@ export function ClockField({
                     max={59}
                     onChange={(next) => update(minutes, next)}
                 />
+
+                {
+                    zeroLabel && (
+                        <button
+                            type="button"
+                            className={
+                                value === 0
+                                    ? "scheme-block__button scheme-block__button--small scheme-block__button--active"
+                                    : "scheme-block__button scheme-block__button--small"
+                            }
+                            aria-label={`${label}: ${zeroLabel.toLowerCase()}`}
+                            aria-pressed={value === 0}
+                            onClick={() => onChange(0)}
+                        >
+                            {zeroLabel}
+                        </button>
+                    )
+                }
             </span>
         </Field>
     );

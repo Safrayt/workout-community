@@ -324,6 +324,74 @@ export function buildRunSteps(scheme: ProgramScheme): RunStep[] {
     return steps;
 }
 
+// --- Упражнения подряд, без отдыха ----------------------------------------
+
+/**
+ * Шаг index соединён со следующим: между ними нет отдыха (упражнения
+ * одного круга или сета), и ни одно из них не идёт по таймеру. Такие
+ * упражнения помощник показывает сразу все, с одной кнопкой «Готово»:
+ * нажимать «Готово» после каждого, когда отдыха всё равно нет, неудобно.
+ * Упражнения на время, AMRAP и EMOM остаются отдельными шагами — у них
+ * свои таймеры.
+ */
+function linksToNext(steps: RunStep[], index: number): boolean {
+    const step = steps[index];
+    const next = steps[index + 1];
+
+    return (
+        next !== undefined &&
+        step.restKind === "within-set" &&
+        step.restAfter === 0 &&
+        next.blockIndex === step.blockIndex &&
+        next.setNumber === step.setNumber &&
+        next.round === step.round &&
+        !step.together &&
+        !next.together &&
+        !isTimedKind(step.targetKind) &&
+        !isTimedKind(next.targetKind)
+    );
+}
+
+/** Последний шаг пачки, в которой идёт шаг index (или он сам). */
+export function runChunkEnd(steps: RunStep[], index: number): number {
+    let end = index;
+
+    while (linksToNext(steps, end)) {
+        end += 1;
+    }
+
+    return end;
+}
+
+/** Первый шаг пачки, в которой лежит шаг index (или он сам). */
+export function runChunkStart(steps: RunStep[], index: number): number {
+    let start = index;
+
+    while (start > 0 && linksToNext(steps, start - 1)) {
+        start -= 1;
+    }
+
+    return start;
+}
+
+/**
+ * Шаги, которые человек видит на экране сейчас. Пока он выполняет
+ * упражнения (work) — от текущего шага до конца пачки; на отдыхе и в
+ * конце (там stepIndex — последний шаг пачки) — вся пачка, чтобы
+ * отметить результат каждого упражнения. Одиночный шаг — пачка из одного.
+ */
+export function visibleRunSteps(
+    steps: RunStep[],
+    state: Pick<RunState, "stepIndex" | "phase">
+): RunStep[] {
+    const range =
+        state.phase === "work"
+            ? [state.stepIndex, runChunkEnd(steps, state.stepIndex)]
+            : [runChunkStart(steps, state.stepIndex), state.stepIndex];
+
+    return steps.slice(range[0], range[1] + 1);
+}
+
 // --- Состояние прохождения -------------------------------------------------
 
 export type RunPhase = "work" | "rest" | "finished";
@@ -738,6 +806,17 @@ export function completeWork(
 
     const results = { ...state.results, [state.stepIndex]: result };
 
+    // Упражнения без отдыха между ними делаются разом: «Готово» закрывает
+    // всю пачку (см. runChunkEnd), а результаты упражнений предлагаются
+    // по плану — человек поправит их на отдыхе после пачки.
+    const end = runChunkEnd(steps, state.stepIndex);
+
+    for (let index = state.stepIndex + 1; index <= end; index += 1) {
+        results[index] = steps[index].targetValue;
+    }
+
+    const last = steps[end];
+
     // Повторения за время предлагаем по ориентиру автора — человек
     // поправит.
     // У EMOM — то, что указано в окошке на этот момент.
@@ -765,9 +844,12 @@ export function completeWork(
           }
         : state.togetherReps;
 
-    if (step.restAfter === null) {
+    // После пачки stepIndex — её последний шаг: отдых и результаты
+    // относятся к нему и ко всей пачке.
+    if (last.restAfter === null) {
         return {
             ...state,
+            stepIndex: end,
             phase: "finished",
             finishedAt: now,
             results,
@@ -780,12 +862,13 @@ export function completeWork(
 
     return {
         ...state,
+        stepIndex: end,
         phase: "rest",
         results,
         repsResults,
         togetherReps,
         workStartedAt: undefined,
-        restEndsAt: step.restAfter > 0 ? now + step.restAfter * 1000 : undefined,
+        restEndsAt: last.restAfter > 0 ? now + last.restAfter * 1000 : undefined,
     };
 }
 

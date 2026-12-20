@@ -268,6 +268,11 @@ function RoundExercise({
                                     label={restLabel}
                                     value={row.rest}
                                     max={MAX_REST_SECONDS}
+                                    zeroLabel={
+                                        row.target?.kind === "emom"
+                                            ? "Без паузы"
+                                            : "Без отдыха"
+                                    }
                                     onChange={(rest) => onChange({ ...row, rest })}
                                 />
                             )

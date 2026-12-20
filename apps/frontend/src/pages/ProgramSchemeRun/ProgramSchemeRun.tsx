@@ -59,6 +59,7 @@ import {
     setEmomReps,
     type EmomPanelEntry,
     totalRestSeconds,
+    visibleRunSteps,
     type RunIds,
     type RunState,
     type RunStep,
@@ -68,6 +69,7 @@ import {
     formatDuration,
     formatTarget,
 } from "../../utils/programAuto";
+import { pluralizeRu } from "../../utils/pluralize";
 import { renderRichText } from "../../utils/richText";
 import { planRun } from "../../utils/planRun";
 
@@ -160,6 +162,38 @@ function describePosition(step: RunStep): string {
     }
 
     return parts.join(" · ");
+}
+
+/** Подпись кнопки, когда отдыха нет или он закончился: что начнётся
+ *  дальше — круг, сет или комплекс. */
+function describeNextStart(step: RunStep, nextStep: RunStep): string {
+    switch (step.restKind) {
+        case "between-rounds":
+            return step.roundsAreCircles
+                ? "Начать следующий круг"
+                : "Начать следующий подход";
+
+        case "between-sets":
+            return nextStep.showSet
+                ? "Начать следующий сет"
+                : "Начать следующее упражнение";
+
+        case "between-blocks":
+            return "Начать следующий комплекс";
+
+        default:
+            return "Начать следующий подход";
+    }
+}
+
+/** Сколько подходов на экране: «Подход 3 из 12» или «Подходы 3–5 из 12». */
+function describeStepRange(chunk: RunStep[], total: number): string {
+    const first = chunk[0].index + 1;
+    const last = chunk[chunk.length - 1].index + 1;
+
+    return first === last
+        ? `Подход ${first} из ${total}`
+        : `Подходы ${first}–${last} из ${total}`;
 }
 
 // =====================================================================
@@ -338,6 +372,67 @@ function ResultField({
             }
 
             {weight}
+        </div>
+    );
+}
+
+/**
+ * Результаты шагов, которые человек видит на отдыхе и в конце: один
+ * шаг или упражнения круга (сета), которые делались подряд без отдыха, —
+ * у каждого своё поле результата.
+ */
+function ChunkResults({
+    chunk,
+    state,
+    labelOf,
+    onResult,
+    onReps,
+    togetherRowsOf,
+    onTogetherReps,
+    renderWeight,
+}: {
+    chunk: RunStep[];
+    state: RunState;
+
+    /** Подпись поля результата; isChunk — упражнений несколько. */
+    labelOf: (step: RunStep, isChunk: boolean) => string;
+    onResult: (step: RunStep, value: number) => void;
+    onReps: (step: RunStep, value: number) => void;
+    togetherRowsOf: (step: RunStep) => TogetherRows | undefined;
+    onTogetherReps: (step: RunStep, groupKey: string, value: number) => void;
+    renderWeight: RenderWeight;
+}) {
+    const isChunk = chunk.length > 1;
+
+    return (
+        <div
+            className={
+                isChunk
+                    ? "program-scheme-run__lap-results"
+                    : "program-scheme-run__lap-results program-scheme-run__lap-results--single"
+            }
+        >
+            {
+                chunk.map((item) => (
+                    <div key={item.index} className="program-scheme-run__lap-result">
+                        <ResultField
+                            step={item}
+                            value={state.results[item.index] ?? item.targetValue}
+                            repsValue={
+                                state.repsResults[item.index] ?? item.targetReps
+                            }
+                            label={labelOf(item, isChunk)}
+                            onChange={(value) => onResult(item, value)}
+                            onRepsChange={(value) => onReps(item, value)}
+                            togetherRows={togetherRowsOf(item)}
+                            onTogetherRepsChange={(groupKey, value) =>
+                                onTogetherReps(item, groupKey, value)
+                            }
+                            weight={!item.together && renderWeight(item)}
+                        />
+                    </div>
+                ))
+            }
         </div>
     );
 }
@@ -786,53 +881,173 @@ function WorkScreen({
 }
 
 // =====================================================================
+// Рабочий экран для упражнений подряд: круг или сет без отдыха между
+// упражнениями показывается целиком, с одной кнопкой «Готово»
+// =====================================================================
+
+function ChunkWorkScreen({
+    chunk,
+    nextStep,
+    showPhoto,
+    nameOf,
+    exerciseOf,
+    weightOf,
+    renderWeight,
+    onDone,
+}: {
+    chunk: RunStep[];
+    nextStep: RunStep | undefined;
+    showPhoto: boolean;
+    nameOf: (item: ProgramBlockItem) => string;
+    exerciseOf: (item: ProgramBlockItem) => Exercise | undefined;
+    weightOf: WeightOf;
+    renderWeight: RenderWeight;
+    onDone: () => void;
+}) {
+    const position = describePosition(chunk[0]);
+
+    return (
+        <div className="program-scheme-run__panel">
+            {
+                position && (
+                    <p className="program-scheme-run__eyebrow">{position}</p>
+                )
+            }
+
+            <h1 className="program-scheme-run__title">
+                {chunk.length}{" "}
+                {pluralizeRu(chunk.length, ["упражнение", "упражнения", "упражнений"])}{" "}
+                подряд, без отдыха
+            </h1>
+
+            <ol className="program-scheme-run__lap-list">
+                {
+                    chunk.map((item) => {
+                        const exercise = exerciseOf(item.item);
+
+                        return (
+                            <li key={item.index} className="program-scheme-run__lap-item">
+                                <p className="program-scheme-run__lap-name">
+                                    {nameOf(item.item)}
+                                </p>
+
+                                <p className="program-scheme-run__lap-target">
+                                    {formatTarget(item.item.target)}
+                                </p>
+
+                                {
+                                    item.targetKind === "percent_max" ? (
+                                        <p className="program-scheme-run__target-note">
+                                            Вашего максимума здесь ещё нет — сделайте, сколько получится, и впишите результат
+                                        </p>
+                                    ) : item.targetKind === "max" ? (
+                                        <p className="program-scheme-run__target-note">
+                                            Сделайте свой максимум
+                                        </p>
+                                    ) : null
+                                }
+
+                                {renderWeight(item)}
+
+                                {
+                                    showPhoto && exercise && (
+                                        <ExercisePhoto
+                                            key={item.index}
+                                            exercises={[exercise]}
+                                        />
+                                    )
+                                }
+
+                                {
+                                    item.item.load && (
+                                        <p className="program-scheme-run__note">
+                                            {item.item.load}
+                                        </p>
+                                    )
+                                }
+                            </li>
+                        );
+                    })
+                }
+            </ol>
+
+            <Button className="program-scheme-run__big-button" onClick={onDone}>
+                Готово
+            </Button>
+
+            <p className="program-scheme-run__hint">
+                После «Готово» можно будет поправить, сколько вы сделали в каждом
+                упражнении, — пока идёт отдых.
+            </p>
+
+            <p className="program-scheme-run__next">
+                {
+                    nextStep
+                        ? `Дальше: ${describeStepName(nextStep, nameOf)}, ${describeStepGoal(nextStep, nextStep.together ? 0 : weightOf(nextStep))}`
+                        : "Это последние упражнения схемы"
+                }
+            </p>
+        </div>
+    );
+}
+
+// =====================================================================
 // Отдых: таймер и отметка результата только что сделанного подхода
+// (или нескольких упражнений подряд)
 // =====================================================================
 
 function RestScreen({
-    step,
+    chunk,
     nextStep,
-    name,
     state,
     now,
     nameOf,
     onResult,
     onReps,
-    togetherRows,
+    togetherRowsOf,
     onTogetherReps,
     onExtend,
     onNext,
     weightOf,
     renderWeight,
 }: {
-    step: RunStep;
+    /** Что только что сделано: один шаг или упражнения круга подряд; у
+     *  последнего — отдых. */
+    chunk: RunStep[];
     nextStep: RunStep;
-    name: string;
     state: RunState;
     now: number;
     nameOf: (item: ProgramBlockItem) => string;
-    onResult: (value: number) => void;
-    onReps: (value: number) => void;
-    togetherRows?: TogetherRows;
-    onTogetherReps: (groupKey: string, value: number) => void;
+    onResult: (step: RunStep, value: number) => void;
+    onReps: (step: RunStep, value: number) => void;
+    togetherRowsOf: (step: RunStep) => TogetherRows | undefined;
+    onTogetherReps: (step: RunStep, groupKey: string, value: number) => void;
     onExtend: () => void;
     onNext: () => void;
     weightOf: WeightOf;
     renderWeight: RenderWeight;
 }) {
+    const step = chunk[chunk.length - 1];
     const hasTimer = state.restEndsAt !== undefined;
     const remaining = restRemainingSeconds(state, now);
     const isOver = hasTimer && remaining <= 0;
-    const done = state.results[step.index] ?? step.targetValue;
-
-    const resultLabel = [name, describePosition(step)]
-        .filter(Boolean)
-        .join(" — ");
+    const chunkPosition = chunk.length > 1 ? describePosition(step) : "";
 
     return (
         <div className="program-scheme-run__panel">
             <p className="program-scheme-run__eyebrow">
-                {hasTimer ? "Отдых" : "Отметьте результат"}
+                {
+                    [
+                        hasTimer
+                            ? "Отдых"
+                            : chunk.length > 1
+                              ? "Отметьте результаты"
+                              : "Отметьте результат",
+                        chunkPosition,
+                    ]
+                        .filter(Boolean)
+                        .join(" · ")
+                }
             </p>
 
             {
@@ -860,16 +1075,23 @@ function RestScreen({
                 )
             }
 
-            <ResultField
-                step={step}
-                value={done}
-                repsValue={state.repsResults[step.index] ?? step.targetReps}
-                label={`Сколько вы сделали: ${resultLabel}`}
-                onChange={onResult}
-                onRepsChange={onReps}
-                togetherRows={togetherRows}
-                onTogetherRepsChange={onTogetherReps}
-                weight={!step.together && renderWeight(step)}
+            <ChunkResults
+                chunk={chunk}
+                state={state}
+                labelOf={(item, isChunk) =>
+                    `Сколько вы сделали: ${
+                        isChunk
+                            ? describeStepName(item, nameOf)
+                            : [describeStepName(item, nameOf), describePosition(item)]
+                                  .filter(Boolean)
+                                  .join(" — ")
+                    }`
+                }
+                onResult={onResult}
+                onReps={onReps}
+                togetherRowsOf={togetherRowsOf}
+                onTogetherReps={onTogetherReps}
+                renderWeight={renderWeight}
             />
 
             <div className="program-scheme-run__next-card">
@@ -907,7 +1129,7 @@ function RestScreen({
                 >
                     {
                         !hasTimer || isOver
-                            ? "Начать следующий подход"
+                            ? describeNextStart(step, nextStep)
                             : "Пропустить отдых"
                     }
                 </Button>
@@ -933,14 +1155,14 @@ function RestScreen({
 // =====================================================================
 
 function FinishScreen({
-    steps,
+    chunk,
     state,
-    name,
+    nameOf,
     description,
     backTo,
     onResult,
     onReps,
-    togetherRows,
+    togetherRowsOf,
     onTogetherReps,
     onCreateEntry,
     onRestart,
@@ -949,9 +1171,11 @@ function FinishScreen({
     createEntryHint,
     renderWeight,
 }: {
-    steps: RunStep[];
+    /** Последний шаг схемы или упражнения последнего круга, которые
+     *  делались подряд без отдыха. */
+    chunk: RunStep[];
     state: RunState;
-    name: string;
+    nameOf: (item: ProgramBlockItem) => string;
     renderWeight: RenderWeight;
 
     /** Блок под итогом тренировки (результат комплекса). */
@@ -959,35 +1183,37 @@ function FinishScreen({
 
     /** Пояснение под кнопкой «Сделать запись в дневнике». */
     createEntryHint?: string;
-    togetherRows?: TogetherRows;
-    onTogetherReps: (groupKey: string, value: number) => void;
+    togetherRowsOf: (step: RunStep) => TogetherRows | undefined;
+    onTogetherReps: (step: RunStep, groupKey: string, value: number) => void;
 
     /** Текст итога тренировки. */
     description: string;
     backTo: string;
-    onResult: (value: number) => void;
-    onReps: (value: number) => void;
+    onResult: (step: RunStep, value: number) => void;
+    onReps: (step: RunStep, value: number) => void;
     onCreateEntry: () => void;
     onRestart: () => void;
     onClose: () => void;
 }) {
-    const last = steps[steps.length - 1];
 
     return (
         <div className="program-scheme-run__panel">
             <p className="program-scheme-run__eyebrow">Схема выполнена</p>
             <h1 className="program-scheme-run__title">Отличная работа!</h1>
 
-            <ResultField
-                step={last}
-                value={state.results[last.index] ?? last.targetValue}
-                repsValue={state.repsResults[last.index] ?? last.targetReps}
-                label={`Последний подход — сколько вы сделали: ${name}`}
-                onChange={onResult}
-                onRepsChange={onReps}
-                togetherRows={togetherRows}
-                onTogetherRepsChange={onTogetherReps}
-                weight={!last.together && renderWeight(last)}
+            <ChunkResults
+                chunk={chunk}
+                state={state}
+                labelOf={(item, isChunk) =>
+                    isChunk
+                        ? `Сколько вы сделали: ${describeStepName(item, nameOf)}`
+                        : `Последний подход — сколько вы сделали: ${describeStepName(item, nameOf)}`
+                }
+                onResult={onResult}
+                onReps={onReps}
+                togetherRowsOf={togetherRowsOf}
+                onTogetherReps={onTogetherReps}
+                renderWeight={renderWeight}
             />
 
             <h2 className="program-scheme-run__subtitle">Итог тренировки</h2>
@@ -1387,7 +1613,10 @@ export function RunScreen({
         );
     }
 
-    const nextStep = steps[state.stepIndex + 1];
+    // Упражнения без отдыха между ними идут одной пачкой: на экране все
+    // сразу (см. visibleRunSteps). После пачки — отдых и следующий шаг.
+    const chunk = visibleRunSteps(steps, state);
+    const nextStep = steps[chunk[chunk.length - 1].index + 1];
     const doneSteps = state.stepIndex + (state.phase === "work" ? 0 : 1);
     const progress = Math.round((doneSteps / steps.length) * 100);
 
@@ -1423,7 +1652,7 @@ export function RunScreen({
                     {
                         state.phase === "finished"
                             ? `Выполнено подходов: ${steps.length}`
-                            : `Подход ${state.stepIndex + 1} из ${steps.length}`
+                            : describeStepRange(chunk, steps.length)
                     }
                 </span>
 
@@ -1466,7 +1695,27 @@ export function RunScreen({
             </div>
 
             {
-                state.phase === "work" && (
+                state.phase === "work" && chunk.length > 1 && (
+                    <ChunkWorkScreen
+                        chunk={chunk}
+                        nextStep={nextStep}
+                        showPhoto={showPhoto}
+                        nameOf={nameOf}
+                        exerciseOf={exerciseOf}
+                        weightOf={currentWeight}
+                        renderWeight={renderWeight}
+                        onDone={() => {
+                            unlockSignal();
+                            update((current) =>
+                                completeWork(current, steps, Date.now())
+                            );
+                        }}
+                    />
+                )
+            }
+
+            {
+                state.phase === "work" && chunk.length === 1 && (
                     <WorkScreen
                         step={step}
                         nextStep={nextStep}
@@ -1513,28 +1762,27 @@ export function RunScreen({
                     <RestScreen
                         weightOf={currentWeight}
                         renderWeight={renderWeight}
-                        step={step}
+                        chunk={chunk}
                         nextStep={nextStep}
-                        name={describeStepName(step, nameOf)}
                         state={state}
                         now={now}
                         nameOf={nameOf}
-                        onResult={(value) =>
+                        onResult={(target, value) =>
                             update((current) =>
-                                setStepResult(current, step.index, value)
+                                setStepResult(current, target.index, value)
                             )
                         }
-                        onReps={(value) =>
+                        onReps={(target, value) =>
                             update((current) =>
-                                setStepReps(current, step.index, value)
+                                setStepReps(current, target.index, value)
                             )
                         }
-                        togetherRows={togetherRowsOf(step)}
-                        onTogetherReps={(groupKey, value) =>
+                        togetherRowsOf={togetherRowsOf}
+                        onTogetherReps={(target, groupKey, value) =>
                             update((current) =>
                                 setTogetherReps(
                                     current,
-                                    step.index,
+                                    target.index,
                                     groupKey,
                                     value
                                 )
@@ -1556,9 +1804,9 @@ export function RunScreen({
                 state.phase === "finished" && (
                     <FinishScreen
                         renderWeight={renderWeight}
-                        steps={steps}
+                        chunk={chunk}
                         state={state}
-                        name={describeStepName(step, nameOf)}
+                        nameOf={nameOf}
                         description={finishDescription}
                         backTo={backTo}
                         extra={
@@ -1584,22 +1832,22 @@ export function RunScreen({
                                   ? "В запись попадёт получившаяся схема тренировки, а сама схема прикрепится к записи и появится в её истории выполнения. Перед сохранением всё можно поправить."
                                   : "В запись попадут получившаяся схема тренировки и выбранная программа. Перед сохранением всё можно поправить."
                         }
-                        onResult={(value) =>
+                        onResult={(target, value) =>
                             update((current) =>
-                                setStepResult(current, step.index, value)
+                                setStepResult(current, target.index, value)
                             )
                         }
-                        onReps={(value) =>
+                        onReps={(target, value) =>
                             update((current) =>
-                                setStepReps(current, step.index, value)
+                                setStepReps(current, target.index, value)
                             )
                         }
-                        togetherRows={togetherRowsOf(step)}
-                        onTogetherReps={(groupKey, value) =>
+                        togetherRowsOf={togetherRowsOf}
+                        onTogetherReps={(target, groupKey, value) =>
                             update((current) =>
                                 setTogetherReps(
                                     current,
-                                    step.index,
+                                    target.index,
                                     groupKey,
                                     value
                                 )
