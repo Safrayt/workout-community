@@ -370,10 +370,7 @@ def exercise_json_ld(
         data["alternateName"] = other_names
 
     if target_muscles:
-        data["workload"] = {
-            "@type": "QuantitativeValue",
-            "description": ", ".join(target_muscles),
-        }
+        data["keywords"] = ", ".join(target_muscles)
 
     if image:
         data["image"] = image

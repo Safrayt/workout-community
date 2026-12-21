@@ -32,7 +32,7 @@ from app.models_event import Event
 from app.models_exercise import ExerciseDB
 from app.models_playground import Playground, PlaygroundPhoto
 from app.models_program import ProgramDB
-from app import seo_markdown, seo_meta
+from app import seo_exercise, seo_markdown, seo_meta
 
 router = APIRouter(tags=["seo"])
 
@@ -236,9 +236,21 @@ def _exercise_page(session: Session, base: str, path: str, item_id: str):
     description = seo_meta.make_description(row.description) or (
         f"Упражнение «{row.name}»: техника выполнения и целевые мышцы."
     )
-    technique = " ".join(
-        f"{index}. {step}" for index, step in enumerate(row.technique or [], 1)
-    )
+
+    def related(ids: list[str]) -> list[tuple[str, str]]:
+        found = (session.get(ExerciseDB, related_id) for related_id in ids or [])
+
+        return [(item.id, item.name) for item in found if item is not None]
+
+    complexes = [
+        (complex_id, name)
+        for complex_id, name, exercise_ids in session.exec(
+            select(ComplexDB.id, ComplexDB.name, ComplexDB.exercise_ids).order_by(
+                ComplexDB.name
+            )
+        )
+        if row.id in (exercise_ids or [])
+    ]
 
     return seo_meta.PageSeo(
         title=seo_meta.format_title(row.name),
@@ -251,16 +263,14 @@ def _exercise_page(session: Session, base: str, path: str, item_id: str):
             description=description,
             image=image,
             other_names=list(row.other_names or []),
-            target_muscles=[],
+            target_muscles=seo_exercise.muscle_names(row.target_muscles),
         ),
         heading=row.name,
-        text="\n\n".join(
-            part
-            for part in (
-                row.description,
-                f"Техника выполнения: {technique}" if technique else "",
-            )
-            if part
+        body_html=seo_exercise.exercise_body_html(
+            row,
+            easier=related(row.easier_exercise_ids),
+            harder=related(row.harder_exercise_ids),
+            complexes=complexes,
         ),
     )
 

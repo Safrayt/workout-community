@@ -199,7 +199,7 @@ export default function KnowledgeExerciseDetails() {
                 }
             </div>
 
-            <Section title={name}>
+            <Section title={name} headingLevel={1}>
                 {
                     nameEn && (
                         <p className="exercise-details__name-en" lang="en">
