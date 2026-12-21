@@ -57,6 +57,11 @@ STATIC_PATHS = [
 # файлов с общим индексом.
 MAX_SITEMAP_URLS = 50_000
 
+# Когда в последний раз менялось то, что видит робот на страницах статей
+# и упражнений, из-за правок кода (сами записи при этом не менялись).
+# Ставится в lastmod, если запись не редактировали позже.
+MARKUP_UPDATED_AT = datetime(2026, 12, 21)
+
 # Закрытые от индексации разделы: они требуют входа, и роботу там
 # нечего читать. /api/ НЕ закрываем: страницы рисуются в браузере из
 # данных API, и без доступа к нему поисковик увидит пустую страницу.
@@ -107,6 +112,14 @@ def _lastmod(value: Optional[datetime]) -> Optional[str]:
     return value.date().isoformat() if value else None
 
 
+def _markup_lastmod(value: Optional[datetime]) -> str:
+    """lastmod статьи или упражнения: не раньше MARKUP_UPDATED_AT."""
+
+    changed = value.date() if value else MARKUP_UPDATED_AT.date()
+
+    return max(changed, MARKUP_UPDATED_AT.date()).isoformat()
+
+
 def _page_entries(session: Session) -> Iterable[tuple[str, Optional[str]]]:
     """(путь, дата последнего изменения) всех публичных страниц."""
 
@@ -114,7 +127,7 @@ def _page_entries(session: Session) -> Iterable[tuple[str, Optional[str]]]:
         yield path, None
 
     for row in session.exec(select(ExerciseDB.id, ExerciseDB.updated_at)):
-        yield _path("knowledge", "exercises", row[0]), _lastmod(row[1])
+        yield _path("knowledge", "exercises", row[0]), _markup_lastmod(row[1])
 
     for row in session.exec(select(ComplexDB.id, ComplexDB.updated_at)):
         yield _path("complexes", row[0]), _lastmod(row[1])
@@ -139,7 +152,7 @@ def _page_entries(session: Session) -> Iterable[tuple[str, Optional[str]]]:
             ArticleDB.is_published == True  # noqa: E712
         )
     ):
-        yield _path("knowledge", "articles", row[0]), _lastmod(row[1])
+        yield _path("knowledge", "articles", row[0]), _markup_lastmod(row[1])
 
 
 def build_robots(base_url: str) -> str:
@@ -253,7 +266,9 @@ def _exercise_page(session: Session, base: str, path: str, item_id: str):
     ]
 
     return seo_meta.PageSeo(
-        title=seo_meta.format_title(row.name),
+        # Только <title> и превью ссылки: на странице и в списке остаётся
+        # просто название. То же — в KnowledgeExerciseDetails.tsx.
+        title=seo_meta.format_title(f"{row.name}: техника и мышцы"),
         description=description,
         image=image,
         json_ld=seo_meta.exercise_json_ld(

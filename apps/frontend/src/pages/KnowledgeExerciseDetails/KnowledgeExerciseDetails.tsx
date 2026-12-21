@@ -85,7 +85,7 @@ export default function KnowledgeExerciseDetails() {
 
     // Заголовок вкладки и описание для поиска — по самому упражнению.
     usePageMeta(
-        exercise?.name,
+        exercise ? `${exercise.name}: техника и мышцы` : undefined,
         exercise
             ? makeDescription(exercise.description) ||
                   `Упражнение «${exercise.name}»: техника выполнения и целевые мышцы.`
