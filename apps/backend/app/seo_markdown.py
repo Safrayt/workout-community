@@ -68,8 +68,8 @@ def _plain(text: str) -> str:
 
 def article_body_html(base_url: str, summary: str, body: str) -> str:
     """
-    Краткое описание и текст статьи. Описание пропускается, если статья
-    начинается теми же словами, — иначе абзац повторялся бы дважды.
+    Краткое описание и текст статьи. Описание пропускается, если эти слова
+    уже есть в тексте, — иначе они повторялись бы дважды.
     """
 
     md = _renderer(base_url)
@@ -84,7 +84,7 @@ def article_body_html(base_url: str, summary: str, body: str) -> str:
 
     intro = _plain(summary).rstrip("… .")
 
-    if intro and not _plain(body).startswith(intro):
+    if intro and intro not in _plain(body):
         html = f"<p>{escape(summary.strip())}</p>\n{html}"
 
     return html

@@ -22,6 +22,13 @@ def test_summary_is_not_repeated():
 
     assert html.count("Первый") == 1
 
+    # Те же слова не в самом начале текста — тоже повтор.
+    html = seo_markdown.article_body_html(
+        BASE, "Первый абзац статьи.", "Вступление.\n" + body
+    )
+
+    assert html.count("Первый") == 1
+
 
 def test_images_and_raw_html():
     body = (
