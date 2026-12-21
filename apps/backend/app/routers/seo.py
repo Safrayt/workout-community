@@ -25,13 +25,14 @@ from sqlmodel import Session, select
 
 from app import config
 from app.database import get_session
+from app.models import User
 from app.models_article import ArticleDB
 from app.models_complex import ComplexDB
 from app.models_event import Event
 from app.models_exercise import ExerciseDB
 from app.models_playground import Playground, PlaygroundPhoto
 from app.models_program import ProgramDB
-from app import seo_meta
+from app import seo_markdown, seo_meta
 
 router = APIRouter(tags=["seo"])
 
@@ -409,6 +410,8 @@ def _article_page(session: Session, base: str, path: str, item_id: str):
         seo_meta.make_description(row.body)
     )
 
+    author = session.get(User, row.author_id) if row.author_id else None
+
     return seo_meta.PageSeo(
         title=seo_meta.format_title(row.title),
         description=description,
@@ -422,12 +425,10 @@ def _article_page(session: Session, base: str, path: str, item_id: str):
             image=image,
             published=_iso(row.published_at),
             modified=_iso(row.updated_at),
-            author=None,
+            author=author.nickname if author else None,
         ),
         heading=row.title,
-        text=seo_meta.make_description(
-            row.summary, row.body, limit=seo_meta.MAX_BODY_TEXT_LENGTH
-        ),
+        body_html=seo_markdown.article_body_html(base, row.summary, row.body),
     )
 
 

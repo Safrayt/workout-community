@@ -136,7 +136,7 @@ export default function KnowledgeArticleDetails() {
                 )}
             </div>
 
-            <Section title={article.title}>
+            <Section title={article.title} headingLevel={1}>
                 <article className="article-details">
                     {!article.isPublished && (
                         <p className="article-details__draft-notice" role="status">

@@ -73,6 +73,10 @@ class PageSeo:
     heading: str = ""
     text: str = ""
 
+    # Готовая разметка вместо text (статья целиком, см. seo_markdown.py).
+    # Вставляется как есть, поэтому должна быть уже безопасной.
+    body_html: str = ""
+
     # Ссылки (адрес, название) на записи раздела — для страниц-списков,
     # чтобы робот без JavaScript мог перейти на каждую запись.
     links: list[tuple[str, str]] = field(default_factory=list)
@@ -234,9 +238,24 @@ def not_found_page() -> PageSeo:
     return PageSeo(title=format_title("Страница не найдена"), noindex=True)
 
 
+def _neutralize_templates(html: str) -> str:
+    """
+    ВАЖНО для безопасности. Caddy исполняет ответы /seo/head и /seo/body
+    как шаблон (httpInclude в директиве templates), а в них есть тексты
+    пользователей и адрес страницы. Без замены "{" такой текст вида
+    {{...}} выполнялся бы на сервере и позволял вставить на страницу
+    чужой скрипт. Браузер и роботы показывают &#123; как обычную "{".
+    """
+
+    return html.replace("{", "&#123;")
+
+
 def _json_ld_script(data: Any) -> str:
     # "</" внутри <script> закрыл бы тег раньше времени — экранируем.
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    # "{{" — начало команды шаблона Caddy (см. _neutralize_templates).
+    # HTML-сущности внутри JSON не работают, поэтому \u007b.
+    payload = payload.replace("{{", "{\\u007b")
 
     return f'<script type="application/ld+json">{payload}</script>'
 
@@ -277,6 +296,9 @@ def render_head(page: PageSeo, base_url: str, path: str) -> str:
     if page.noindex:
         lines.append(_meta("name", "robots", "noindex, follow"))
 
+    lines = [_neutralize_templates(line) for line in lines]
+
+    # JSON-LD экранируется отдельно, по правилам JSON.
     if page.json_ld:
         lines.append(_json_ld_script(page.json_ld))
 
@@ -288,6 +310,11 @@ def render_body(page: PageSeo) -> str:
 
     if not page.heading:
         return ""
+
+    if page.body_html:
+        return _neutralize_templates(
+            f"<main><h1>{escape(page.heading)}</h1>{page.body_html}</main>"
+        )
 
     text = page.text.strip()
 
@@ -310,7 +337,9 @@ def render_body(page: PageSeo) -> str:
         )
         links = f"<nav><ul>{items}</ul></nav>"
 
-    return f"<main><h1>{escape(page.heading)}</h1>{paragraphs}{links}</main>"
+    return _neutralize_templates(
+        f"<main><h1>{escape(page.heading)}</h1>{paragraphs}{links}</main>"
+    )
 
 
 # ---------------------------------------------------------------------------
