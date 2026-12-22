@@ -35,3 +35,22 @@
 .activity-map-legend__dot--note {
     background: var(--color-activity-note);
 }
+
+/* Новогодняя легенда: цвета те же, что в constants/home.ts. */
+.activity-map-legend__dot--bauble-workout,
+.activity-map-legend__dot--bauble-note {
+    width: 14px;
+    height: 14px;
+}
+
+.activity-map-legend__dot--bauble-workout {
+    background:
+        radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.85), transparent 35%),
+        conic-gradient(#e53e3e, #805ad5, #3182ce, #38a169, #d53f8c, #e53e3e);
+}
+
+.activity-map-legend__dot--bauble-note {
+    background:
+        radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.85), transparent 35%),
+        #e0a419;
+}

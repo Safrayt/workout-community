@@ -32,3 +32,27 @@ export const HOME_ACTIVITY_MARKER_COLORS = {
     workout: "#38a169",
     note: "#d69e2e",
 } as const;
+
+/**
+ * Новогоднее оформление карты активности: метки — ёлочные шары.
+ * Включается само с 15 декабря по 14 января включительно.
+ */
+export function isNewYearSeason(date = new Date()) {
+    const month = date.getMonth();
+    const day = date.getDate();
+
+    return (month === 11 && day >= 15) || (month === 0 && day <= 14);
+}
+
+/** Цвета шаров для площадок с тренировками. Золотого здесь нет:
+ *  золотой шар означает «только заметки». */
+export const NEW_YEAR_BAUBLE_COLORS = [
+    "#e53e3e",
+    "#3182ce",
+    "#38a169",
+    "#805ad5",
+    "#d53f8c",
+    "#0bb5c4",
+] as const;
+
+export const NEW_YEAR_NOTE_BAUBLE_COLOR = "#e0a419";

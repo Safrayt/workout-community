@@ -115,6 +115,13 @@ const MARKER_ICON_SIZE: Record<MarkerVisualState, number> = {
     selected: 24,
 };
 
+/** Шар крупнее обычной точки, иначе блик и крепление не разглядеть. */
+const BAUBLE_ICON_SIZE: Record<MarkerVisualState, number> = {
+    default: 22,
+    hovered: 28,
+    selected: 30,
+};
+
 /** Цвет метки по умолчанию — совпадает с --color-primary из variables.css. */
 const DEFAULT_MARKER_COLOR = "#2f855a";
 
@@ -252,10 +259,15 @@ function applyStyleCustomizationsOnMap(map: maplibregl.Map) {
 
 function createMarkerElement(
     state: MarkerVisualState,
-    color: string
+    color: string,
+    shape?: MapMarker["shape"]
 ): HTMLDivElement {
     const wrapper = document.createElement("div");
     wrapper.className = "playground-marker-icon";
+
+    if (shape === "bauble") {
+        wrapper.classList.add("playground-marker-icon--bauble");
+    }
 
     wrapper.appendChild(document.createElement("span"));
 
@@ -272,7 +284,9 @@ function applyMarkerVisualState(
     state: MarkerVisualState,
     color: string
 ) {
-    const size = MARKER_ICON_SIZE[state];
+    const size = wrapper.classList.contains("playground-marker-icon--bauble")
+        ? BAUBLE_ICON_SIZE[state]
+        : MARKER_ICON_SIZE[state];
 
     const boxShadow =
         state === "selected"
@@ -643,7 +657,7 @@ export default function PlaygroundsMap({
                 continue;
             }
 
-            const element = createMarkerElement(state, color);
+            const element = createMarkerElement(state, color, markerData.shape);
             element.addEventListener("click", () => {
                 onMarkerClickRef.current?.(markerData);
             });

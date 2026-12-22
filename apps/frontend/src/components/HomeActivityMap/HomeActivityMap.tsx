@@ -21,6 +21,9 @@ import {
     HOME_ACTIVITY_MAP_COLLAPSED_KEY,
     HOME_ACTIVITY_MARKER_COLORS,
     HOME_ACTIVITY_WINDOW_HOURS,
+    NEW_YEAR_BAUBLE_COLORS,
+    NEW_YEAR_NOTE_BAUBLE_COLOR,
+    isNewYearSeason,
 } from "../../constants/home";
 
 import "../../styles/components/home-activity-map.css";
@@ -99,6 +102,8 @@ export default function HomeActivityMap({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    const isFestive = isNewYearSeason();
+
     const mapMarkers = activityMarkers
         .map((marker) => {
             const playground = getPlaygroundById(
@@ -138,9 +143,19 @@ export default function HomeActivityMap({
                 url: `/playgrounds/${playground.id}`,
                 locality: `Последняя публикация: ${formatTimeAgo(marker.lastActivityAt)}`,
                 shortInfo: statParts.join(" · "),
-                color: marker.hasWorkout
-                    ? HOME_ACTIVITY_MARKER_COLORS.workout
-                    : HOME_ACTIVITY_MARKER_COLORS.note,
+                // Цвет шара зависит от id площадки, чтобы не меняться
+                // при каждом заходе на страницу.
+                color: isFestive
+                    ? marker.hasWorkout
+                        ? NEW_YEAR_BAUBLE_COLORS[
+                              Number(playground.id) %
+                                  NEW_YEAR_BAUBLE_COLORS.length
+                          ]
+                        : NEW_YEAR_NOTE_BAUBLE_COLOR
+                    : marker.hasWorkout
+                      ? HOME_ACTIVITY_MARKER_COLORS.workout
+                      : HOME_ACTIVITY_MARKER_COLORS.note,
+                shape: isFestive ? ("bauble" as const) : undefined,
             };
         })
         .filter((marker): marker is NonNullable<typeof marker> =>
@@ -175,7 +190,7 @@ export default function HomeActivityMap({
             {
                 !isCollapsed && (
                     <div className="home-activity-map__body">
-                        <ActivityMapLegend />
+                        <ActivityMapLegend isFestive={isFestive} />
 
                         {
                             status === "error" ? (
