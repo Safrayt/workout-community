@@ -338,3 +338,8 @@
     min-height: 40px;
     cursor: pointer;
 }
+
+/* Свёрнутый список упражнений внутри панели: отступы задаёт сама панель. */
+.marathon-panel .collapsible-section {
+    margin-bottom: 0;
+}

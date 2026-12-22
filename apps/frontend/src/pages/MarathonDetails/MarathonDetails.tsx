@@ -5,6 +5,7 @@ import MarathonBar from "../../components/Marathon/MarathonBar";
 import LazyMarkdownContent from "../../components/MarkdownContent/LazyMarkdownContent";
 import Avatar from "../../components/ui/Avatar/Avatar";
 import Button from "../../components/ui/Button/Button";
+import CollapsibleSection from "../../components/ui/CollapsibleSection/CollapsibleSection";
 
 import "../../styles/components/marathons.css";
 
@@ -58,21 +59,23 @@ function Progress({ marathon }: { marathon: Details }) {
             {parts.length === 0 ? (
                 <p className="marathon-muted">Пока никто ничего не добавил.</p>
             ) : (
-                <ul className="marathon-rows">
-                    {parts.map((part, index) => (
-                        <li key={part.exerciseId}>
-                            <span
-                                className="marathon-swatch"
-                                style={{ background: colorOf(index) }}
-                            />
-                            <span className="marathon-rows__name">{part.name}</span>
-                            <strong>{formatAmount(part.amount, unit)}</strong>
-                            <span className="marathon-rows__share marathon-muted">
-                                {percentOf(part.amount, total)}%
-                            </span>
-                        </li>
-                    ))}
-                </ul>
+                <CollapsibleSection title={`Упражнения · ${parts.length}`}>
+                    <ul className="marathon-rows">
+                        {parts.map((part, index) => (
+                            <li key={part.exerciseId}>
+                                <span
+                                    className="marathon-swatch"
+                                    style={{ background: colorOf(index) }}
+                                />
+                                <span className="marathon-rows__name">{part.name}</span>
+                                <strong>{formatAmount(part.amount, unit)}</strong>
+                                <span className="marathon-rows__share marathon-muted">
+                                    {percentOf(part.amount, total)}%
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </CollapsibleSection>
             )}
         </section>
     );
