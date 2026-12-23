@@ -23,6 +23,7 @@ from app.models_playground import (
     PlaygroundRead,
     PlaygroundUpdate,
 )
+from app.playground_city import lookup_city_ru
 from app.models_review import PlaygroundReview
 from app.models_social import PlaygroundFavorite
 
@@ -250,6 +251,7 @@ def create_playground(
         shade=data.shade,
         equipment=data.equipment,
         creator_id=current_user.id,
+        city_ru=lookup_city_ru(data.latitude, data.longitude),
     )
 
     session.add(playground)
@@ -350,8 +352,21 @@ def update_playground(
     # сравнивать будет уже не с чем.
     changed_field_labels = _compute_changed_field_labels(playground, updates)
 
+    # Город по-русски узнаём заново, только если площадку передвинули или
+    # сменили населённый пункт (или раньше узнать не получилось).
+    moved = any(
+        field_name in updates
+        and updates[field_name] != getattr(playground, field_name)
+        for field_name in ("latitude", "longitude", "locality")
+    )
+
     for field_name, value in updates.items():
         setattr(playground, field_name, value)
+
+    if moved or playground.city_ru is None:
+        playground.city_ru = lookup_city_ru(
+            playground.latitude, playground.longitude
+        )
 
     # Обновляем updated_at при любом реальном изменении — используется
     # на фронтенде для карточки "последнее обновление" и записи в

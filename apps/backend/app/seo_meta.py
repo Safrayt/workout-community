@@ -162,6 +162,37 @@ def format_title(title: Optional[str]) -> str:
     return f"{clean} — {SITE_NAME}" if clean else SITE_NAME
 
 
+def playground_title(name: str, city: Optional[str], address: str) -> str:
+    """
+    Заголовок площадки для поиска: «Название: воркаут, улица, дом, город».
+    Улица добавляется, только если записана кириллицей; из адреса берутся
+    две последние части (улица и дом, без района). Повторяет
+    playgroundSeoTitle из frontend/src/utils/playgroundSeo.ts.
+    """
+
+    name = name.strip()
+    parts = []
+
+    # Только целое слово: «Дубай» внутри «Дубайской» городом не считается.
+    def in_name(part: str) -> bool:
+        pattern = rf"(?<!\w){re.escape(part)}(?!\w)"
+        return re.search(pattern, name, re.IGNORECASE) is not None
+
+    if not in_name("воркаут"):
+        parts.append("воркаут")
+
+    if re.search("[а-яё]", address or "", re.IGNORECASE):
+        street = [part.strip() for part in address.split(",") if part.strip()]
+        parts += [part for part in street[-2:] if not in_name(part)]
+
+    city = (city or "").strip()
+
+    if city and not in_name(city):
+        parts.append(city)
+
+    return f"{name}: {', '.join(parts)}" if parts else name
+
+
 def make_description(*parts: Optional[str], limit: int = MAX_DESCRIPTION_LENGTH) -> str:
     """
     Описание из текста страницы: убирает разметку и переносы строк,

@@ -107,6 +107,9 @@ export type Playground = {
 
     locality: string;
 
+    // Город по-русски для заголовка в поиске; на странице не выводится.
+    cityRu?: string | null;
+
     address: string;
 
     coordinates: PlaygroundCoordinates;

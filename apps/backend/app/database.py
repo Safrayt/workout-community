@@ -439,6 +439,10 @@ def _run_migrations() -> None:
                 connection, "eventregistration", "experience_awarded"
             )
 
+        # Город по-русски для заголовка страницы площадки в поиске.
+        if "playground" in existing_tables:
+            _add_column_if_missing(connection, "playground", "city_ru", "TEXT")
+
         # Выполнение комплекса, внесённое из помощника (см.
         # ComplexCompletionBase.via_assistant).
         if "complexcompletion" in existing_tables:

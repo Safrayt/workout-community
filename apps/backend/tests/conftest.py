@@ -29,6 +29,15 @@ from app.database import get_session
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def no_city_lookup(monkeypatch):
+    """Тесты не ходят в OpenStreetMap за русским названием города."""
+
+    monkeypatch.setattr(
+        "app.routers.playgrounds.lookup_city_ru", lambda *_: None
+    )
+
+
 @pytest.fixture(name="session")
 def session_fixture():
     """

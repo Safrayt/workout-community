@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from "react-router-dom";
 import { usePageMeta } from "../../hooks/usePageMeta";
 import { makeDescription } from "../../utils/pageMeta";
+import { playgroundSeoTitle } from "../../utils/playgroundSeo";
 
 import "../../styles/components/playground-header.css";
 
@@ -84,11 +85,15 @@ export default function PlaygroundDetails() {
             : undefined;
 
     // Заголовок вкладки и описание для поиска — по самой площадке.
+    const seoCity = playground?.cityRu || playground?.locality;
+
     usePageMeta(
-        playground?.name,
+        playground
+            ? playgroundSeoTitle(playground.name, seoCity, playground.address)
+            : undefined,
         playground
             ? makeDescription(
-                  `Площадка для воркаута${playground.locality ? `, ${playground.locality}` : ""}.`,
+                  `Площадка для воркаута${seoCity ? `, ${seoCity}` : ""}.`,
                   playground.address,
                   playground.description
               )

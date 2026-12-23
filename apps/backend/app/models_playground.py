@@ -300,6 +300,11 @@ class Playground(PlaygroundBase, table=True):
     # редактирование/удаление только владельцу.
     creator_id: int = Field(foreign_key="user.id")
 
+    # Город по-русски для заголовка страницы в поиске, на сайте не
+    # показывается. Заполняет сервер (см. app/playground_city.py), поэтому
+    # поля нет в PlaygroundCreate/PlaygroundUpdate.
+    city_ru: Optional[str] = None
+
     # Список оборудования храним как JSON-массив строк в одной колонке.
     # Проще, чем отдельная таблица-справочник. Оговорка: искать средствами
     # SQL "все площадки с определённым турником" так неудобно — если такой
@@ -411,3 +416,6 @@ class PlaygroundRead(PlaygroundBase):
     # реальным числом строк PlaygroundFavorite. Только число: кто
     # именно подписан, остальным не показывается.
     favorites_count: int = 0
+
+    # См. Playground.city_ru: нужен фронтенду для заголовка вкладки.
+    city_ru: Optional[str] = None

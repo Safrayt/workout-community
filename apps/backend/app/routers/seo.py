@@ -62,6 +62,9 @@ MAX_SITEMAP_URLS = 50_000
 # Ставится в lastmod, если запись не редактировали позже.
 MARKUP_UPDATED_AT = datetime(2026, 12, 21)
 
+# То же для площадок: у них поменялись заголовки.
+PLAYGROUND_MARKUP_UPDATED_AT = datetime(2026, 12, 22)
+
 # Закрытые от индексации разделы: они требуют входа, и роботу там
 # нечего читать. /api/ НЕ закрываем: страницы рисуются в браузере из
 # данных API, и без доступа к нему поисковик увидит пустую страницу.
@@ -133,7 +136,9 @@ def _page_entries(session: Session) -> Iterable[tuple[str, Optional[str]]]:
         yield _path("complexes", row[0]), _lastmod(row[1])
 
     for row in session.exec(select(Playground.id, Playground.updated_at)):
-        yield _path("playgrounds", row[0]), _lastmod(row[1])
+        changed = max(row[1] or PLAYGROUND_MARKUP_UPDATED_AT,
+                      PLAYGROUND_MARKUP_UPDATED_AT, key=datetime.date)
+        yield _path("playgrounds", row[0]), _lastmod(changed)
 
     # У события нет даты изменения — только дата создания, она для
     # lastmod не годится (событие правят и после создания).
@@ -330,11 +335,14 @@ def _playground_page(session: Session, base: str, path: str, item_id: str):
     if hours.lower() == "не указано":
         hours = ""
 
-    lead = f"Площадка для воркаута{', ' + row.locality if row.locality else ''}."
+    city = row.city_ru or row.locality
+    lead = f"Площадка для воркаута{', ' + city if city else ''}."
     description = seo_meta.make_description(lead, row.description)
 
     return seo_meta.PageSeo(
-        title=seo_meta.format_title(row.name),
+        title=seo_meta.format_title(
+            seo_meta.playground_title(row.name, city, row.address)
+        ),
         description=description,
         image=image,
         json_ld=seo_meta.playground_json_ld(

@@ -28,6 +28,7 @@ COPY app ./app
 COPY migrate_to_postgres.py .
 COPY delete_user.py .
 COPY make_admin.py .
+COPY fill_city_ru.py .
 
 # Папка для загруженных файлов, которая должна сохраняться между
 # перезапусками контейнера (см. docker-compose.yml — сюда

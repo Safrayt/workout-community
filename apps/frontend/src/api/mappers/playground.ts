@@ -35,6 +35,7 @@ export type ApiPlayground = {
     creator_id: number;
     name: string;
     locality: string;
+    city_ru?: string | null;
     address: string;
     latitude: number;
     longitude: number;
@@ -95,6 +96,7 @@ export function mapApiPlaygroundToPlayground(
         creatorId: String(apiPlayground.creator_id),
         name: apiPlayground.name,
         locality: apiPlayground.locality,
+        cityRu: apiPlayground.city_ru,
         address: apiPlayground.address,
         coordinates: {
             latitude: apiPlayground.latitude,
