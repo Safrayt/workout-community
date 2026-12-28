@@ -14,12 +14,21 @@ import ExerciseHistory from "../../components/ExerciseHistory/ExerciseHistory";
 import "../../styles/components/profile.css";
 import "../../styles/components/user-exercises.css";
 
+import {
+    cardioMeasureOfExercise,
+    isStretchingExercise,
+    isApparatusExercise,
+} from "../../utils/apparatus";
 import type { ExerciseWorkout } from "../../types/exerciseStats";
 import {
     movementTypeColors,
     movementTypeLabels,
 } from "../../constants/movementTypes";
-import { getRecords, getRecordsSource } from "../../utils/exerciseRecords";
+import {
+    getCardioRecords,
+    getRecords,
+    getRecordsSource,
+} from "../../utils/exerciseRecords";
 import {
     filterByVariant,
     VARIANTS,
@@ -27,8 +36,12 @@ import {
 } from "../../utils/exerciseVariants";
 import { getUserExercisesPath } from "../../utils/exercisePaths";
 import {
+    formatCardioValue,
+    getPace,
+    getStretchMetric,
     getVolumeMetric,
     getVolumePoints,
+    type VolumeMetric,
 } from "../../utils/exerciseStats";
 import { getPeriodWindow } from "../../utils/periodWindow";
 import { toLocalIsoDate } from "../../utils/yearActivity";
@@ -76,6 +89,8 @@ export default function UserExerciseStats() {
     const days = PERIODS.find((item) => item.key === period)?.days ?? null;
     // Действует на всю страницу: сводку, график, рекорды и историю.
     const [variant, setVariant] = useState<Variant>("all");
+    // Кардио: что показывать на графике и в сводке; null — по умолчанию.
+    const [chosenMetric, setChosenMetric] = useState<VolumeMetric | null>(null);
 
     return (
         <UserExercisesGuard title="Статистика упражнения">
@@ -102,7 +117,33 @@ export default function UserExerciseStats() {
                     );
                 }
 
-                const metric = getVolumeMetric(all);
+                const cardio = cardioMeasureOfExercise(exercise);
+                const stretching = isStretchingExercise(exercise);
+                // Кардио и растяжка: без веса и вариантов, время — «мин:сек».
+                const plain = cardio !== undefined || stretching;
+                const metric =
+                    (plain && chosenMetric) ||
+                    (stretching
+                        ? getStretchMetric(all)
+                        : getVolumeMetric(all, cardio));
+                // Какие показатели предлагать на выбор.
+                const measures: { key: VolumeMetric; label: string }[] = cardio
+                    ? [
+                          cardio === "reps"
+                              ? { key: "reps", label: "Повторы" }
+                              : { key: "meters", label: "Дистанция" },
+                          { key: "seconds", label: "Время" },
+                      ]
+                    : // Переключать есть что, только если записано и то, и другое.
+                      stretching &&
+                        all.some((item) => item.seconds > 0) &&
+                        all.some((item) => item.reps > 0)
+                      ? [
+                            { key: "seconds", label: "Время" },
+                            { key: "reps", label: "Повторения" },
+                        ]
+                      : [];
+                const apparatus = isApparatusExercise(exercise);
                 const unit = metric === "reps" ? "Повторений" : "Секунд";
                 const view = getWindow(all, days, offset);
                 const selected = filterByVariant(all, variant);
@@ -122,7 +163,9 @@ export default function UserExerciseStats() {
                     ...workouts.map((item) =>
                         metric === "reps"
                             ? item.bestSetReps
-                            : item.bestSetSeconds
+                            : metric === "meters"
+                              ? item.bestSetMeters
+                              : item.bestSetSeconds
                     )
                 );
                 // Неизвестный результат — «—», а не ноль.
@@ -138,12 +181,44 @@ export default function UserExerciseStats() {
                     { key: "best", value: best || "—", label: `${unit} в лучшем подходе` },
                 ];
 
+                const format = (value: number) =>
+                    formatCardioValue(value, metric);
+                const name =
+                    metric === "meters"
+                        ? "Дистанция"
+                        : metric === "seconds"
+                          ? "Время"
+                          : "Повторений";
+                const pace = cardio === "distance" ? getPace(workouts) : undefined;
+                const cardioTiles = [
+                    { key: "workouts", value: workouts.length, label: "Тренировок" },
+                    { key: "total", value: known ? format(total) : "—", label: `${name}: всего` },
+                    {
+                        key: "average",
+                        value: known ? format(Math.round(total / known)) : "—",
+                        label: `${name}: в среднем за тренировку`,
+                    },
+                    { key: "best", value: best ? format(best) : "—", label: `${name}: лучший подход` },
+                    ...(pace
+                        ? [{ key: "pace", value: pace.replace(" мин/км", ""), label: "Средний темп, мин/км" }]
+                        : []),
+                ];
+
                 // Рекорды — за всё время: период и прокрутка на них не влияют.
-                const source = getRecordsSource(all, variant);
-                const records = getRecords(source.workouts, metric);
-                const recordsVariant = VARIANTS.find(
-                    (item) => item.key === source.variant && item.key !== "all"
-                )?.label.toLowerCase();
+                const source = getRecordsSource(all, variant, apparatus);
+                // У растяжки личных рекордов нет.
+                const records = stretching
+                    ? []
+                    : cardio
+                      ? getCardioRecords(all, cardio)
+                      : getRecords(source.workouts, metric, apparatus);
+                // У кардио вариантов (свой вес, утяжеление) нет.
+                const recordsVariant = plain
+                    ? undefined
+                    : VARIANTS.find(
+                          (item) =>
+                              item.key === source.variant && item.key !== "all"
+                      )?.label.toLowerCase();
 
                 return (
                     <Section title={exercise.name}>
@@ -190,42 +265,75 @@ export default function UserExerciseStats() {
                                     </div>
                                 </div>
 
-                                <div
-                                    className="user-exercise-stats__filter"
-                                    role="group"
-                                    aria-label="Вариант выполнения"
-                                >
-                                    <span className="user-exercise-stats__filter-label">
-                                        Вариант выполнения
-                                    </span>
-                                    <div className="user-exercise-stats__options">
-                                        {VARIANTS.map((item) => (
-                                            <Button
-                                                key={item.key}
-                                                type="button"
-                                                variant={item.key === variant ? "primary" : "outline"}
-                                                aria-pressed={item.key === variant}
-                                                disabled={
-                                                    item.key !== "all" &&
-                                                    filterByVariant(all, item.key).length === 0
-                                                }
-                                                onClick={() => setVariant(item.key)}
-                                            >
-                                                {item.label}
-                                            </Button>
-                                        ))}
+                                {!apparatus && !plain && (
+                                    <div
+                                        className="user-exercise-stats__filter"
+                                        role="group"
+                                        aria-label="Вариант выполнения"
+                                    >
+                                        <span className="user-exercise-stats__filter-label">
+                                            Вариант выполнения
+                                        </span>
+                                        <div className="user-exercise-stats__options">
+                                            {VARIANTS.map((item) => (
+                                                <Button
+                                                    key={item.key}
+                                                    type="button"
+                                                    variant={item.key === variant ? "primary" : "outline"}
+                                                    aria-pressed={item.key === variant}
+                                                    disabled={
+                                                        item.key !== "all" &&
+                                                        filterByVariant(all, item.key).length === 0
+                                                    }
+                                                    onClick={() => setVariant(item.key)}
+                                                >
+                                                    {item.label}
+                                                </Button>
+                                            ))}
+                                        </div>
                                     </div>
-                                </div>
+                                )}
                             </div>
 
-                            <ProfileStats items={tiles} />
+                            {measures.length > 0 && (
+                                <div
+                                    className="user-exercise-stats__toolbar"
+                                >
+                                    <div
+                                        className="user-exercise-stats__filter"
+                                        role="group"
+                                        aria-label="Показатель"
+                                    >
+                                        <span className="user-exercise-stats__filter-label">
+                                            Показатель
+                                        </span>
+                                        <div className="user-exercise-stats__options">
+                                            {measures.map((item) => (
+                                                <Button
+                                                    key={item.key}
+                                                    type="button"
+                                                    variant={item.key === metric ? "primary" : "outline"}
+                                                    aria-pressed={item.key === metric}
+                                                    onClick={() => setChosenMetric(item.key)}
+                                                >
+                                                    {item.label}
+                                                </Button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            <ProfileStats items={plain ? cardioTiles : tiles} />
 
                             <div className="user-exercise-stats__chart">
                                 <ExerciseVolumeChart
                                     // Новый отрезок дат — подсказка прежнего не остаётся.
-                                    key={`${variant}:${view ? view.from : "all"}`}
+                                    key={`${variant}:${metric}:${view ? view.from : "all"}`}
                                     points={points}
                                     metric={metric}
+                                    apparatus={apparatus}
+                                    plain={plain}
                                     scaleMax={scaleMax}
                                     emptyText={
                                         workouts.length === 0
@@ -261,6 +369,9 @@ export default function UserExerciseStats() {
                                         key={`${variant}:${period}:${offset}`}
                                         workouts={workouts}
                                         metric={metric}
+                                        apparatus={apparatus}
+                                        cardio={cardio !== undefined}
+                                        stretching={stretching}
                                         nickname={user.nickname}
                                     />
                                 )}

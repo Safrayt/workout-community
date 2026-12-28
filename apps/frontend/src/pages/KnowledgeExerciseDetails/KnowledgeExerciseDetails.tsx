@@ -1,3 +1,4 @@
+import { isBodyweightDirection } from "../../constants/exerciseDirections";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { usePageMeta } from "../../hooks/usePageMeta";
@@ -216,10 +217,14 @@ export default function KnowledgeExerciseDetails() {
                                 {movementTypeLabels[movementType].toLowerCase()}
                             </p>
 
-                            <p>
-                                <strong>Оборудование:</strong>{" "}
-                                {describeExerciseEquipment(exercise)}
-                            </p>
+                            {
+                                isBodyweightDirection(exercise.direction) && (
+                                    <p>
+                                        <strong>Оборудование:</strong>{" "}
+                                        {describeExerciseEquipment(exercise)}
+                                    </p>
+                                )
+                            }
 
                             {
                                 otherNames.length > 0 && (
@@ -231,9 +236,13 @@ export default function KnowledgeExerciseDetails() {
                             }
                         </div>
 
-                        <DetailsBlock title="Что это такое?">
-                            <p>{description}</p>
-                        </DetailsBlock>
+                        {
+                            description && (
+                                <DetailsBlock title="Что это такое?">
+                                    <p>{description}</p>
+                                </DetailsBlock>
+                            )
+                        }
 
                         {
                             advantages && advantages.length > 0 && (
@@ -251,15 +260,19 @@ export default function KnowledgeExerciseDetails() {
                             )
                         }
 
-                        <DetailsBlock title="Техника выполнения">
-                            <ol className="exercise-details__steps">
-                                {
-                                    technique.map((step, index) => (
-                                        <li key={index}>{step}</li>
-                                    ))
-                                }
-                            </ol>
-                        </DetailsBlock>
+                        {
+                            technique.length > 0 && (
+                                <DetailsBlock title="Техника выполнения">
+                                    <ol className="exercise-details__steps">
+                                        {
+                                            technique.map((step, index) => (
+                                                <li key={index}>{step}</li>
+                                            ))
+                                        }
+                                    </ol>
+                                </DetailsBlock>
+                            )
+                        }
 
                         {
                             features && features.length > 0 && (

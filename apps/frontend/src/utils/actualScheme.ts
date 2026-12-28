@@ -1,3 +1,4 @@
+import type { CardioMeasure } from "../types/exercise";
 import type {
     ProgramBlock,
     ProgramBlockItem,
@@ -6,13 +7,25 @@ import type {
     ProgramSetRow,
 } from "../types/program";
 
+import { cardioMeasureOfItem } from "./apparatus";
+import {
+    MAX_CARDIO_REPS,
+    MAX_CARDIO_SECONDS,
+    MAX_DISTANCE_METERS,
+    withTargetExtra,
+} from "./cardio";
 import { createDiaryScheme } from "./diaryScheme";
 import {
     MAX_TARGET_REPS,
     MAX_TARGET_SECONDS,
     getBlockSets,
 } from "./programAuto";
-import { buildRunSteps, weightOf, type RunState } from "./programRun";
+import {
+    buildRunSteps,
+    stepExtra,
+    weightOf,
+    type RunState,
+} from "./programRun";
 import { compressRows, expandRows } from "./schemeCircle";
 import { hasSetRows } from "./schemeRows";
 import { buildSchemeView, type SchemeViewGroup } from "./schemeView";
@@ -26,20 +39,50 @@ import { buildSchemeView, type SchemeViewGroup } from "./schemeView";
 
 type ActualRun = Pick<
     RunState,
-    "results" | "repsResults" | "togetherReps" | "weights" | "togetherWeights"
+    | "results"
+    | "repsResults"
+    | "togetherReps"
+    | "weights"
+    | "togetherWeights"
+    | "extras"
 >;
 
 function clamp(value: number, max: number): number {
     return Math.min(max, Math.max(0, Math.round(value)));
 }
 
+/** Отметка «на каждую сторону» переносится из плана в запись. */
+function keepSides(
+    planned: ProgramItemTarget | undefined,
+    target: ProgramItemTarget
+): ProgramItemTarget {
+    return planned?.perSide ? { ...target, perSide: true } : target;
+}
+
 function actualTarget(
     planned: ProgramItemTarget | undefined,
     result: number,
-    reps: number
+    reps: number,
+    cardio: CardioMeasure | undefined,
+    extra: number
 ): ProgramItemTarget {
     const kind = planned?.kind ?? "reps";
     const countedReps = clamp(reps, MAX_TARGET_REPS);
+
+    if (cardio) {
+        const max =
+            kind === "distance"
+                ? MAX_DISTANCE_METERS
+                : kind === "seconds"
+                  ? MAX_CARDIO_SECONDS
+                  : MAX_CARDIO_REPS;
+
+        return withTargetExtra(
+            { kind, value: clamp(result, max) },
+            cardio,
+            extra
+        );
+    }
 
     // «% от максимума», для которого максимума не было: в запись идёт
     // сделанное.
@@ -50,7 +93,10 @@ function actualTarget(
     }
 
     if (kind === "reps" || kind === "max") {
-        return { kind, value: clamp(result, MAX_TARGET_REPS) };
+        return keepSides(planned, {
+            kind,
+            value: clamp(result, MAX_TARGET_REPS),
+        });
     }
 
     // У AMRAP и EMOM время задано таймером, отмечаются только повторения.
@@ -63,11 +109,11 @@ function actualTarget(
         };
     }
 
-    return {
+    return keepSides(planned, {
         kind,
         value: clamp(result, MAX_TARGET_SECONDS),
         ...(planned?.withReps ? { withReps: true, reps: countedReps } : {}),
-    };
+    });
 }
 
 function withWeight(set: ProgramSetRow, weight: number): ProgramSetRow {
@@ -199,7 +245,13 @@ export function buildActualScheme(
                     {
                         count: 1,
                         rest: plan?.rest,
-                        target: actualTarget(plan?.target, result, reps),
+                        target: actualTarget(
+                            plan?.target,
+                            result,
+                            reps,
+                            cardioMeasureOfItem(step.item),
+                            stepExtra(step, run.extras)
+                        ),
                     },
                     weightOf(run, steps, step.index, groupKey)
                 )

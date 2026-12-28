@@ -168,11 +168,11 @@ function CircleExercise({
                         <ReplacePanel
                             item={item}
                             name={name}
-                            onSelect={(exercise) => {
+                            onSelect={(exercise, resetWeight) => {
                                 setIsReplacing(false);
                                 setIsNoteOpen(false);
                                 setIsRenaming(exercise.kind === "text");
-                                onChange(replaceExercise(item, exercise));
+                                onChange(replaceExercise(item, exercise, resetWeight));
                             }}
                             onCancel={() => setIsReplacing(false)}
                         />

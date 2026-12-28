@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 import {
     Link,
     useLocation,
@@ -33,6 +40,8 @@ import {
     MAX_RESULT,
     buildRunDescription,
     completeWork,
+    finishFirstSide,
+    isTwoSidedStep,
     createRun,
     extendRest,
     formatClock,
@@ -46,6 +55,9 @@ import {
     formatSignedWeight,
     weightOf,
     setStepResult,
+    maxStepResult,
+    setStepExtra,
+    stepExtra,
     startTimedWork,
     isTimedKind,
     isRepsOnlyTimedKind,
@@ -73,6 +85,12 @@ import { pluralizeRu } from "../../utils/pluralize";
 import { renderRichText } from "../../utils/richText";
 import { planRun } from "../../utils/planRun";
 
+import {
+    cardioMeasureOfItem,
+    isApparatusItem,
+    isStretchingItem,
+} from "../../utils/apparatus";
+import CardioResult from "../../components/CardioFields/CardioResult";
 import WeightControl from "./WeightControl";
 import { playSignal, unlockSignal } from "../../utils/runSignal";
 
@@ -106,6 +124,13 @@ function clearSavedRun(ids: RunIds): void {
     }
 }
 
+/** Второе значение кардио-подходов и его правка: нужны и на отдыхе, и в
+ *  конце. */
+const CardioExtraContext = createContext<{
+    extras?: Record<number, number>;
+    onExtra: (step: RunStep, value: number) => void;
+}>({ onExtra: () => {} });
+
 /** Текущее время, обновляемое несколько раз в секунду, пока active. */
 function useNow(active: boolean): number {
     const [now, setNow] = useState(() => Date.now());
@@ -127,14 +152,17 @@ function useNow(active: boolean): number {
 
 /** Цель шага с весом: «10 повторений, +10 кг». */
 function describeStepGoal(step: RunStep, weight: number): string {
-    return [formatTarget(step.item.target), formatSignedWeight(weight)]
+    return [
+        formatTarget(step.item.target),
+        formatSignedWeight(weight, isApparatusItem(step.item)),
+    ]
         .filter(Boolean)
         .join(", ");
 }
 
 /** Название упражнения и его вес — для списков EMOM. */
-function withWeight(name: string, weight: number): string {
-    return [name, formatSignedWeight(weight)].filter(Boolean).join(", ");
+function withWeight(name: string, weight: number, apparatus: boolean): string {
+    return [name, formatSignedWeight(weight, apparatus)].filter(Boolean).join(", ");
 }
 
 /** Вес упражнения в шаге с учётом того, что человек отметил. */
@@ -283,6 +311,25 @@ function ResultField({
     // У AMRAP и EMOM время известно (таймер) — спрашиваем только
     // повторения.
     const isAmrap = isRepsOnlyTimedKind(step.targetKind);
+    const { extras, onExtra } = useContext(CardioExtraContext);
+    const cardio = cardioMeasureOfItem(step.item);
+
+    if (cardio) {
+        return (
+            <div className="program-scheme-run__result">
+                <p className="program-scheme-run__result-label">{label}</p>
+
+                <CardioResult
+                    kind={step.targetKind}
+                    measure={cardio}
+                    value={value}
+                    extra={stepExtra(step, extras)}
+                    onValue={onChange}
+                    onExtra={(next) => onExtra(step, next)}
+                />
+            </div>
+        );
+    }
 
     return (
         <div className="program-scheme-run__result">
@@ -632,6 +679,7 @@ function WorkScreen({
     onStartTimer,
     onEmomReps,
     onDone,
+    onSideDone,
     emomEntries,
     weightOf,
     renderWeight,
@@ -650,6 +698,9 @@ function WorkScreen({
     onStartTimer: () => void;
     onEmomReps: (groupKey: string, value: number) => void;
     onDone: () => void;
+
+    /** Первая сторона подхода «на каждую сторону» сделана. */
+    onSideDone: () => void;
 
     /** Упражнения EMOM-сета для окошек повторений. */
     emomEntries: EmomPanelEntry[];
@@ -670,6 +721,10 @@ function WorkScreen({
         : 0;
     const remaining = step.targetValue - elapsed;
 
+    // «На каждую сторону»: какая сторона сейчас.
+    const twoSided = isTwoSidedStep(step);
+    const secondSide = state.firstSide?.stepIndex === step.index;
+
     return (
         <div className="program-scheme-run__panel">
             {
@@ -679,6 +734,14 @@ function WorkScreen({
             }
 
             <h1 className="program-scheme-run__exercise">{name}</h1>
+
+            {
+                twoSided && (
+                    <p className="program-scheme-run__side" role="status">
+                        {secondSide ? "Вторая сторона" : "Первая сторона"}
+                    </p>
+                )
+            }
 
             {
                 // Вес — выше фото: его нужно подготовить до подхода.
@@ -726,7 +789,9 @@ function WorkScreen({
                                           : "Время вышло — нажмите «Готово»"
                                       : remaining > 0
                                       ? `Цель: ${formatTarget(step.item.target)}`
-                                      : "Цель выполнена — можно продолжать дольше"
+                                      : twoSided && !secondSide
+                                        ? "Время вышло — пора менять сторону"
+                                        : "Цель выполнена — можно продолжать дольше"
                             }
                         </p>
                     </div>
@@ -862,9 +927,15 @@ function WorkScreen({
                 ) : (
                     <Button
                         className="program-scheme-run__big-button"
-                        onClick={onDone}
+                        onClick={
+                            twoSided && !secondSide ? onSideDone : onDone
+                        }
                     >
-                        Готово
+                        {
+                            twoSided && !secondSide
+                                ? "Другая сторона"
+                                : "Готово"
+                        }
                     </Button>
                 )
             }
@@ -1112,7 +1183,7 @@ function RestScreen({
 
                                 return (
                                     weight !== 0 &&
-                                    withWeight(nameOf(entry.item), weight)
+                                    withWeight(nameOf(entry.item), weight, isApparatusItem(entry.item))
                                 );
                             }),
                         ]
@@ -1372,6 +1443,11 @@ export function RunScreen({
         weightOf(state ?? {}, steps, target.index, groupKey);
 
     const renderWeight: RenderWeight = (target, groupKey = target.groupKey) => {
+        // У кардио и растяжки веса нет.
+        if (cardioMeasureOfItem(target.item) || isStretchingItem(target.item)) {
+            return null;
+        }
+
         const entry = target.together?.find(
             (item) => item.groupKey === groupKey
         );
@@ -1383,6 +1459,7 @@ export function RunScreen({
                 value={currentWeight(target, groupKey)}
                 planned={(entry ? entry.weight : target.weight) ?? 0}
                 exerciseName={nameOf((entry ?? target).item)}
+                apparatus={isApparatusItem((entry ?? target).item)}
                 onChange={(value) =>
                     update((current) =>
                         setStepWeight(current, steps, target.index, value, groupKey)
@@ -1636,6 +1713,7 @@ export function RunScreen({
                   repsResults: state.repsResults,
                   togetherReps: state.togetherReps,
                   weights: state.weights,
+                  extras: state.extras,
                   togetherWeights: state.togetherWeights,
                   nameOf,
                   minutes: Math.max(
@@ -1646,220 +1724,248 @@ export function RunScreen({
             : "";
 
     return (
-        <div className="program-scheme-run__session">
-            <div className="program-scheme-run__topbar">
-                <span>
+        <CardioExtraContext.Provider
+            value={{
+                extras: state.extras,
+                onExtra: (target, value) =>
+                    update((current) =>
+                        setStepExtra(current, target.index, value)
+                    ),
+            }}
+        >
+            <div className="program-scheme-run__session">
+                <div className="program-scheme-run__topbar">
+                    <span>
+                        {
+                            state.phase === "finished"
+                                ? `Выполнено подходов: ${steps.length}`
+                                : describeStepRange(chunk, steps.length)
+                        }
+                    </span>
+
                     {
-                        state.phase === "finished"
-                            ? `Выполнено подходов: ${steps.length}`
-                            : describeStepRange(chunk, steps.length)
+                        state.phase !== "finished" && (
+                            <span className="program-scheme-run__topbar-actions">
+                                <button
+                                    type="button"
+                                    className="program-scheme-run__abort"
+                                    aria-pressed={showPhoto}
+                                    onClick={() => setShowPhoto(!showPhoto)}
+                                >
+                                    {showPhoto ? "Скрыть фото" : "Показать фото"}
+                                </button>
+
+                                <button
+                                    type="button"
+                                    className="program-scheme-run__abort"
+                                    onClick={handleAbort}
+                                >
+                                    Прервать
+                                </button>
+                            </span>
+                        )
                     }
-                </span>
+                </div>
+
+                <div
+                    className="program-scheme-run__progress"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={progress}
+                    aria-label="Прогресс прохождения схемы"
+                >
+                    <div
+                        className="program-scheme-run__progress-bar"
+                        style={{ width: `${progress}%` }}
+                    />
+                </div>
 
                 {
-                    state.phase !== "finished" && (
-                        <span className="program-scheme-run__topbar-actions">
-                            <button
-                                type="button"
-                                className="program-scheme-run__abort"
-                                aria-pressed={showPhoto}
-                                onClick={() => setShowPhoto(!showPhoto)}
-                            >
-                                {showPhoto ? "Скрыть фото" : "Показать фото"}
-                            </button>
+                    state.phase === "work" && chunk.length > 1 && (
+                        <ChunkWorkScreen
+                            chunk={chunk}
+                            nextStep={nextStep}
+                            showPhoto={showPhoto}
+                            nameOf={nameOf}
+                            exerciseOf={exerciseOf}
+                            weightOf={currentWeight}
+                            renderWeight={renderWeight}
+                            onDone={() => {
+                                unlockSignal();
+                                update((current) =>
+                                    completeWork(current, steps, Date.now())
+                                );
+                            }}
+                        />
+                    )
+                }
 
-                            <button
-                                type="button"
-                                className="program-scheme-run__abort"
-                                onClick={handleAbort}
-                            >
-                                Прервать
-                            </button>
-                        </span>
+                {
+                    state.phase === "work" && chunk.length === 1 && (
+                        <WorkScreen
+                            step={step}
+                            nextStep={nextStep}
+                            name={describeStepName(step, nameOf)}
+                            exercises={(step.together
+                                ? step.together.map((entry) =>
+                                      exerciseOf(entry.item)
+                                  )
+                                : [exerciseOf(step.item)]
+                            ).filter(
+                                (exercise): exercise is Exercise =>
+                                    exercise !== undefined
+                            )}
+                            showPhoto={showPhoto}
+                            state={state}
+                            now={now}
+                            nameOf={nameOf}
+                            onSideDone={() => {
+                                unlockSignal();
+                                // Для второй стороны сигнал нужен заново.
+                                signalledRef.current = "";
+                                update((current) =>
+                                    finishFirstSide(current, steps, Date.now())
+                                );
+                            }}
+                            onStartTimer={() => {
+                                unlockSignal();
+                                update((current) =>
+                                    startTimedWork(current, Date.now())
+                                );
+                            }}
+                            emomEntries={emomPanel(steps, step)}
+                            weightOf={currentWeight}
+                            renderWeight={renderWeight}
+                            onEmomReps={(groupKey, value) =>
+                                update((current) =>
+                                    setEmomReps(current, groupKey, value)
+                                )
+                            }
+                            onDone={() => {
+                                unlockSignal();
+                                update((current) =>
+                                    completeWork(current, steps, Date.now())
+                                );
+                            }}
+                        />
+                    )
+                }
+
+                {
+                    state.phase === "rest" && nextStep && (
+                        <RestScreen
+                            weightOf={currentWeight}
+                            renderWeight={renderWeight}
+                            chunk={chunk}
+                            nextStep={nextStep}
+                            state={state}
+                            now={now}
+                            nameOf={nameOf}
+                            onResult={(target, value) =>
+                                update((current) =>
+                                    setStepResult(
+                                        current,
+                                        target.index,
+                                        value,
+                                        maxStepResult(target.targetKind)
+                                    )
+                                )
+                            }
+                            onReps={(target, value) =>
+                                update((current) =>
+                                    setStepReps(current, target.index, value)
+                                )
+                            }
+                            togetherRowsOf={togetherRowsOf}
+                            onTogetherReps={(target, groupKey, value) =>
+                                update((current) =>
+                                    setTogetherReps(
+                                        current,
+                                        target.index,
+                                        groupKey,
+                                        value
+                                    )
+                                )
+                            }
+                            onExtend={() =>
+                                update((current) =>
+                                    extendRest(current, EXTRA_REST_SECONDS, Date.now())
+                                )
+                            }
+                            onNext={() =>
+                                update((current) => goToNextStep(current, steps))
+                            }
+                        />
+                    )
+                }
+
+                {
+                    state.phase === "finished" && (
+                        <FinishScreen
+                            renderWeight={renderWeight}
+                            chunk={chunk}
+                            state={state}
+                            nameOf={nameOf}
+                            description={finishDescription}
+                            backTo={backTo}
+                            extra={
+                                complexDef ? (
+                                    <ComplexRunResult
+                                        manual={manualResult}
+                                        onManualChange={setManualResult}
+                                        error={resultError}
+                                        onErrorChange={setResultError}
+                                        complexDef={complexDef}
+                                        fields={buildRunResultFields(
+                                            complexDef.resultMetrics,
+                                            computeRunTotals(steps, state, now)
+                                        )}
+                                        scheme={buildActualScheme(scheme, state)}
+                                    />
+                                ) : undefined
+                            }
+                            createEntryHint={
+                                complexDef
+                                    ? "В новую запись попадёт получившаяся схема тренировки, а результат комплекса добавится к ней автоматически. Перед сохранением схему можно поправить."
+                                    : isLibraryScheme
+                                      ? "В запись попадёт получившаяся схема тренировки, а сама схема прикрепится к записи и появится в её истории выполнения. Перед сохранением всё можно поправить."
+                                      : "В запись попадут получившаяся схема тренировки и выбранная программа. Перед сохранением всё можно поправить."
+                            }
+                            onResult={(target, value) =>
+                                update((current) =>
+                                    setStepResult(
+                                        current,
+                                        target.index,
+                                        value,
+                                        maxStepResult(target.targetKind)
+                                    )
+                                )
+                            }
+                            onReps={(target, value) =>
+                                update((current) =>
+                                    setStepReps(current, target.index, value)
+                                )
+                            }
+                            togetherRowsOf={togetherRowsOf}
+                            onTogetherReps={(target, groupKey, value) =>
+                                update((current) =>
+                                    setTogetherReps(
+                                        current,
+                                        target.index,
+                                        groupKey,
+                                        value
+                                    )
+                                )
+                            }
+                            onCreateEntry={handleCreateEntry}
+                            onRestart={handleRestart}
+                            onClose={() => clearSavedRun(ids)}
+                        />
                     )
                 }
             </div>
-
-            <div
-                className="program-scheme-run__progress"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progress}
-                aria-label="Прогресс прохождения схемы"
-            >
-                <div
-                    className="program-scheme-run__progress-bar"
-                    style={{ width: `${progress}%` }}
-                />
-            </div>
-
-            {
-                state.phase === "work" && chunk.length > 1 && (
-                    <ChunkWorkScreen
-                        chunk={chunk}
-                        nextStep={nextStep}
-                        showPhoto={showPhoto}
-                        nameOf={nameOf}
-                        exerciseOf={exerciseOf}
-                        weightOf={currentWeight}
-                        renderWeight={renderWeight}
-                        onDone={() => {
-                            unlockSignal();
-                            update((current) =>
-                                completeWork(current, steps, Date.now())
-                            );
-                        }}
-                    />
-                )
-            }
-
-            {
-                state.phase === "work" && chunk.length === 1 && (
-                    <WorkScreen
-                        step={step}
-                        nextStep={nextStep}
-                        name={describeStepName(step, nameOf)}
-                        exercises={(step.together
-                            ? step.together.map((entry) =>
-                                  exerciseOf(entry.item)
-                              )
-                            : [exerciseOf(step.item)]
-                        ).filter(
-                            (exercise): exercise is Exercise =>
-                                exercise !== undefined
-                        )}
-                        showPhoto={showPhoto}
-                        state={state}
-                        now={now}
-                        nameOf={nameOf}
-                        onStartTimer={() => {
-                            unlockSignal();
-                            update((current) =>
-                                startTimedWork(current, Date.now())
-                            );
-                        }}
-                        emomEntries={emomPanel(steps, step)}
-                        weightOf={currentWeight}
-                        renderWeight={renderWeight}
-                        onEmomReps={(groupKey, value) =>
-                            update((current) =>
-                                setEmomReps(current, groupKey, value)
-                            )
-                        }
-                        onDone={() => {
-                            unlockSignal();
-                            update((current) =>
-                                completeWork(current, steps, Date.now())
-                            );
-                        }}
-                    />
-                )
-            }
-
-            {
-                state.phase === "rest" && nextStep && (
-                    <RestScreen
-                        weightOf={currentWeight}
-                        renderWeight={renderWeight}
-                        chunk={chunk}
-                        nextStep={nextStep}
-                        state={state}
-                        now={now}
-                        nameOf={nameOf}
-                        onResult={(target, value) =>
-                            update((current) =>
-                                setStepResult(current, target.index, value)
-                            )
-                        }
-                        onReps={(target, value) =>
-                            update((current) =>
-                                setStepReps(current, target.index, value)
-                            )
-                        }
-                        togetherRowsOf={togetherRowsOf}
-                        onTogetherReps={(target, groupKey, value) =>
-                            update((current) =>
-                                setTogetherReps(
-                                    current,
-                                    target.index,
-                                    groupKey,
-                                    value
-                                )
-                            )
-                        }
-                        onExtend={() =>
-                            update((current) =>
-                                extendRest(current, EXTRA_REST_SECONDS, Date.now())
-                            )
-                        }
-                        onNext={() =>
-                            update((current) => goToNextStep(current, steps))
-                        }
-                    />
-                )
-            }
-
-            {
-                state.phase === "finished" && (
-                    <FinishScreen
-                        renderWeight={renderWeight}
-                        chunk={chunk}
-                        state={state}
-                        nameOf={nameOf}
-                        description={finishDescription}
-                        backTo={backTo}
-                        extra={
-                            complexDef ? (
-                                <ComplexRunResult
-                                    manual={manualResult}
-                                    onManualChange={setManualResult}
-                                    error={resultError}
-                                    onErrorChange={setResultError}
-                                    complexDef={complexDef}
-                                    fields={buildRunResultFields(
-                                        complexDef.resultMetrics,
-                                        computeRunTotals(steps, state, now)
-                                    )}
-                                    scheme={buildActualScheme(scheme, state)}
-                                />
-                            ) : undefined
-                        }
-                        createEntryHint={
-                            complexDef
-                                ? "В новую запись попадёт получившаяся схема тренировки, а результат комплекса добавится к ней автоматически. Перед сохранением схему можно поправить."
-                                : isLibraryScheme
-                                  ? "В запись попадёт получившаяся схема тренировки, а сама схема прикрепится к записи и появится в её истории выполнения. Перед сохранением всё можно поправить."
-                                  : "В запись попадут получившаяся схема тренировки и выбранная программа. Перед сохранением всё можно поправить."
-                        }
-                        onResult={(target, value) =>
-                            update((current) =>
-                                setStepResult(current, target.index, value)
-                            )
-                        }
-                        onReps={(target, value) =>
-                            update((current) =>
-                                setStepReps(current, target.index, value)
-                            )
-                        }
-                        togetherRowsOf={togetherRowsOf}
-                        onTogetherReps={(target, groupKey, value) =>
-                            update((current) =>
-                                setTogetherReps(
-                                    current,
-                                    target.index,
-                                    groupKey,
-                                    value
-                                )
-                            )
-                        }
-                        onCreateEntry={handleCreateEntry}
-                        onRestart={handleRestart}
-                        onClose={() => clearSavedRun(ids)}
-                    />
-                )
-            }
-        </div>
+        </CardioExtraContext.Provider>
     );
 }
 

@@ -200,14 +200,14 @@ def test_out_of_range_block_values_are_rejected(client, author, bad_fields):
     "bad_target",
     [
         {"kind": "reps", "value": 0},
-        {"kind": "reps", "value": 1000},
+        {"kind": "reps", "value": 10000},
         {"kind": "max", "value": 0},
         {"kind": "max", "value": 1000},
         {"kind": "amrap", "value": 3601},
         {"kind": "amrap", "value": 0},
         {"kind": "emom", "value": 3601},
         {"kind": "emom", "value": 0},
-        {"kind": "seconds", "value": 3601},
+        {"kind": "seconds", "value": 36001},
         {"kind": "minutes", "value": 5},
     ],
 )

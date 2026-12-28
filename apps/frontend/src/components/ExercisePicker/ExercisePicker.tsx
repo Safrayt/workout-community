@@ -9,7 +9,7 @@ import { useExercises } from "../../context/ExerciseContext";
 import { muscleGroupLabels } from "../../constants/muscleGroups";
 import { getComplexMuscles } from "../../utils/complexMuscles";
 
-import type { Exercise } from "../../types/exercise";
+import type { Exercise, ExerciseDirection } from "../../types/exercise";
 
 type ExercisePickerProps = {
     /** Id выбранных упражнений в порядке схемы. */
@@ -44,6 +44,9 @@ type ExercisePickerProps = {
 
     /** Упражнения, которые не предлагать в подсказках, кроме уже выбранных. */
     excludedIds?: string[];
+
+    /** Предлагать только это направление, не глядя на настройки профиля. */
+    direction?: ExerciseDirection;
 };
 
 /**
@@ -65,6 +68,7 @@ export default function ExercisePicker({
     removeLabel = "Убрать из комплекса",
     showMuscles = true,
     excludedIds,
+    direction,
 }: ExercisePickerProps) {
     const { exercises } = useExercises();
 
@@ -185,6 +189,7 @@ export default function ExercisePicker({
                 excludedIds={excludedIds ? [...value, ...excludedIds] : value}
                 onSelect={(exercise) => onChange([...value, exercise.id])}
                 invalid={Boolean(error)}
+                direction={direction}
             />
 
             <p className="exercise-picker__hint">

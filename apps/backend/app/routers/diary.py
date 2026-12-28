@@ -1907,13 +1907,16 @@ def export_diary(
         for exercise_id in diary_scheme_exercise_ids(entry.scheme)
     }
     exercise_names: dict[str, str] = {}
+    apparatus_ids: frozenset[str] = frozenset()
     if scheme_exercise_ids:
-        exercise_names = dict(
-            session.exec(
-                select(ExerciseDB.id, ExerciseDB.name).where(
-                    ExerciseDB.id.in_(scheme_exercise_ids)
-                )
-            ).all()
+        rows = session.exec(
+            select(ExerciseDB.id, ExerciseDB.name, ExerciseDB.direction).where(
+                ExerciseDB.id.in_(scheme_exercise_ids)
+            )
+        ).all()
+        exercise_names = {row_id: name for row_id, name, _ in rows}
+        apparatus_ids = frozenset(
+            row_id for row_id, _, direction in rows if direction in ("expanders", "free_weights", "machines")
         )
 
     lines: List[str] = [
@@ -1972,7 +1975,9 @@ def export_diary(
                 if record.scheme:
                     lines.append("Схема тренировки:")
                     lines.extend(
-                        describe_diary_scheme(record.scheme, exercise_names)
+                        describe_diary_scheme(
+                            record.scheme, exercise_names, apparatus_ids
+                        )
                     )
 
                 photos = record.photos

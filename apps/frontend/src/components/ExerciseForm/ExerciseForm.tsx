@@ -15,8 +15,10 @@ import "../../styles/components/exercise-filters.css";
 import "../../styles/components/exercise-form.css";
 
 import type {
+    ExerciseDirection,
     ExerciseEquipmentKey,
     MovementType,
+    CardioMeasure,
     MuscleGroupKey,
 } from "../../types/exercise";
 import {
@@ -25,8 +27,13 @@ import {
     type NewExercise,
 } from "../../types/newExercise";
 
-import { movementTypes } from "../../constants/movementTypes";
+import { strengthMovementTypes } from "../../constants/movementTypes";
 import { muscleGroups } from "../../constants/muscleGroups";
+import {
+    exerciseDirections,
+    hasOwnType,
+    isBodyweightDirection,
+} from "../../constants/exerciseDirections";
 
 import { compressImageFile, dataUrlToFile } from "../../utils/files";
 import {
@@ -52,6 +59,8 @@ type Draft = {
     nameEn: string;
     otherNames: string;
     movementType: MovementType | "";
+    direction: ExerciseDirection;
+    cardioMeasure: CardioMeasure;
     targetMuscles: MuscleGroupKey[];
     auxiliaryMuscles: MuscleGroupKey[];
     equipment: ExerciseEquipmentKey[];
@@ -72,6 +81,8 @@ function toDraft(value: NewExercise): Draft {
         nameEn: value.nameEn,
         otherNames: itemsToLines(value.otherNames),
         movementType: value.movementType,
+        direction: value.direction,
+        cardioMeasure: value.cardioMeasure,
         targetMuscles: value.targetMuscles,
         auxiliaryMuscles: value.auxiliaryMuscles,
         equipment: value.equipment,
@@ -93,6 +104,8 @@ function fromDraft(draft: Draft): NewExercise {
         nameEn: draft.nameEn.trim(),
         otherNames: linesToItems(draft.otherNames),
         movementType: draft.movementType,
+        direction: draft.direction,
+        cardioMeasure: draft.cardioMeasure,
         targetMuscles: draft.targetMuscles,
         auxiliaryMuscles: draft.auxiliaryMuscles,
         equipment: draft.equipment,
@@ -372,43 +385,93 @@ export default function ExerciseForm({
                     </p>
 
                     <Select
-                        id="exercise-movement-type"
-                        label="Тип движения *"
-                        value={draft.movementType}
-                        error={errors.movementType}
-                        options={movementTypes.map((type) => ({
-                            value: type.key,
-                            label: type.label,
+                        id="exercise-direction"
+                        label="Направление *"
+                        value={draft.direction}
+                        options={exerciseDirections.map((item) => ({
+                            value: item.key,
+                            label: item.label,
                         }))}
-                        onChange={(event) =>
-                            updateDraft(
-                                "movementType",
-                                event.target.value as MovementType | ""
-                            )
-                        }
+                        onChange={(event) => {
+                            const direction = event.target.value as ExerciseDirection;
+
+                            setDraft((current) => ({
+                                ...current,
+                                direction,
+                                // У кардио и растяжки тип движения один и
+                                // выбирать его не нужно.
+                                movementType: hasOwnType(direction)
+                                    ? direction
+                                    : current.movementType === "cardio" ||
+                                        current.movementType === "stretching"
+                                      ? ""
+                                      : current.movementType,
+                                // Связанные упражнения — только из того же
+                                // направления.
+                                easierExerciseIds: [],
+                                harderExerciseIds: [],
+                            }));
+                        }}
                     />
 
-                    <div>
-                        <h4 className="exercise-form__subtitle">
-                            Оборудование *
-                        </h4>
-
-                        <ExerciseEquipmentPicker
-                            equipment={draft.equipment}
-                            noEquipment={draft.noEquipment}
-                            onChange={(next) =>
-                                setDraft((current) => ({ ...current, ...next }))
+                    {draft.direction === "cardio" ? (
+                        <Select
+                            id="exercise-cardio-measure"
+                            label="Что измерять, кроме времени *"
+                            value={draft.cardioMeasure}
+                            options={[
+                                { value: "distance", label: "Дистанцию (бег, лыжи)" },
+                                { value: "reps", label: "Повторения (скакалка)" },
+                            ]}
+                            onChange={(event) =>
+                                updateDraft(
+                                    "cardioMeasure",
+                                    event.target.value as CardioMeasure
+                                )
                             }
                         />
+                    ) : draft.direction === "stretching" ? null : (
+                        <Select
+                            id="exercise-movement-type"
+                            label="Тип движения *"
+                            value={draft.movementType}
+                            error={errors.movementType}
+                            options={strengthMovementTypes.map((type) => ({
+                                value: type.key,
+                                label: type.label,
+                            }))}
+                            onChange={(event) =>
+                                updateDraft(
+                                    "movementType",
+                                    event.target.value as MovementType | ""
+                                )
+                            }
+                        />
+                    )}
 
-                        {
-                            errors.equipment && (
-                                <small className="exercise-form__error">
-                                    {errors.equipment}
-                                </small>
-                            )
-                        }
-                    </div>
+                    {isBodyweightDirection(draft.direction) && (
+                        <div>
+                            <h4 className="exercise-form__subtitle">
+                                Оборудование *
+                            </h4>
+
+                            <ExerciseEquipmentPicker
+                                equipment={draft.equipment}
+                                noEquipment={draft.noEquipment}
+                                onChange={(next) =>
+                                    setDraft((current) => ({ ...current, ...next }))
+                                }
+                            />
+
+                            {
+                                errors.equipment && (
+                                    <small className="exercise-form__error">
+                                        {errors.equipment}
+                                    </small>
+                                )
+                            }
+                        </div>
+                    )}
                 </div>
             </FormSection>
 
@@ -512,7 +575,7 @@ export default function ExerciseForm({
                 <div className="exercise-form__fields">
                     <Textarea
                         id="exercise-description"
-                        label="Что это такое? *"
+                        label={isBodyweightDirection(draft.direction) ? "Что это такое? *" : "Что это такое?"}
                         rows={4}
                         value={draft.description}
                         error={errors.description}
@@ -551,7 +614,7 @@ export default function ExerciseForm({
 
                     <Textarea
                         id="exercise-technique"
-                        label="Техника выполнения *"
+                        label={isBodyweightDirection(draft.direction) ? "Техника выполнения *" : "Техника выполнения"}
                         rows={6}
                         value={draft.technique}
                         error={errors.technique}
@@ -588,6 +651,7 @@ export default function ExerciseForm({
                 <div className="exercise-form__related">
                     <ExercisePicker
                         label="Менее сложные упражнения"
+                        direction={draft.direction}
                         value={draft.easierExerciseIds}
                         onChange={(ids) =>
                             updateDraft("easierExerciseIds", ids)
@@ -605,6 +669,7 @@ export default function ExerciseForm({
 
                     <ExercisePicker
                         label="Более сложные упражнения"
+                        direction={draft.direction}
                         value={draft.harderExerciseIds}
                         onChange={(ids) =>
                             updateDraft("harderExerciseIds", ids)

@@ -7,6 +7,11 @@ import ExerciseVolumeChart from "../ExerciseVolumeChart/ExerciseVolumeChart";
 import "../../styles/components/exercise-card.css";
 import "../../styles/components/user-exercises.css";
 
+import {
+    cardioMeasureOfExercise,
+    isStretchingExercise,
+    isApparatusExercise,
+} from "../../utils/apparatus";
 import type { Exercise } from "../../types/exercise";
 import type { ExerciseStats } from "../../types/exerciseStats";
 
@@ -17,6 +22,7 @@ import {
 import { getUserExerciseStatsPath } from "../../utils/exercisePaths";
 import {
     formatFullDate,
+    getStretchMetric,
     getVolumeMetric,
     getVolumePoints,
 } from "../../utils/exerciseStats";
@@ -37,7 +43,11 @@ export default function UserExerciseCard({
     stats,
     nickname,
 }: UserExerciseCardProps) {
-    const metric = getVolumeMetric(stats.workouts);
+    const cardio = cardioMeasureOfExercise(exercise);
+    const stretching = isStretchingExercise(exercise);
+    const metric = stretching
+        ? getStretchMetric(stats.workouts)
+        : getVolumeMetric(stats.workouts, cardio);
     const points = getVolumePoints(stats.workouts, metric).slice(-CARD_POINTS);
     const last = stats.workouts[stats.workouts.length - 1];
 
@@ -51,7 +61,12 @@ export default function UserExerciseCard({
             }
         >
             <div className="user-exercise-card__chart">
-                <ExerciseVolumeChart points={points} metric={metric} />
+                <ExerciseVolumeChart
+                    points={points}
+                    metric={metric}
+                    apparatus={isApparatusExercise(exercise)}
+                    plain={cardio !== undefined || stretching}
+                />
             </div>
 
             <div className="exercise-card__body">

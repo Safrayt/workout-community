@@ -31,7 +31,17 @@ MovementType = Literal[
     "kneeDominant",
     "hipDominant",
     "ankleExtension",
+    # Сгибание кисти и удержание: кистевой эспандер, висы.
+    "grip",
+    # Только у направления «cardio»: семь силовых типов к нему не подходят.
+    "cardio",
+    # То же у направления «stretching».
+    "stretching",
 ]
+
+# Что измеряется у кардио кроме времени: дистанция (бег, лыжи) или повторы
+# (скакалка).
+CardioMeasure = Literal["distance", "reps"]
 
 MuscleGroup = Literal[
     "pecMajor",
@@ -54,6 +64,29 @@ MuscleGroup = Literal[
     "hamstrings",
     "calves",
 ]
+
+# Направление упражнения. «workout» — основная база портала: видна всегда.
+# Остальные — дополнительные: предлагаются при выборе только тем, кто
+# включил их в настройках профиля (User.show_free_weights, show_machines).
+# На уже записанное и на статистику настройки не влияют.
+# Те же ключи — constants/exerciseDirections.ts на фронтенде.
+ExerciseDirection = Literal[
+    "workout",
+    "expanders",
+    "free_weights",
+    "machines",
+    "cardio",
+    "stretching",
+]
+WORKOUT_DIRECTION = "workout"
+
+# Направления, у которых тип движения один и совпадает с направлением.
+# Это не силовая работа: в марафоны такие упражнения не идут.
+OWN_TYPE_DIRECTIONS = ("cardio", "stretching")
+
+# Упражнения со своим весом (калистеника, ключ «workout»): статья и
+# оборудование обязательны, марафоны берут их по типу движения.
+BODYWEIGHT_DIRECTIONS = (WORKOUT_DIRECTION,)
 
 # Оборудование упражнения. Ключи — те же, что у оборудования площадок
 # (models_playground.PlaygroundEquipment, строка-в-строку), плюс
@@ -133,6 +166,11 @@ class ExerciseDB(SQLModel, table=True):
     other_names: List[str] = Field(default_factory=list, sa_column=Column(JSON))
 
     movement_type: str
+
+    # ExerciseDirection
+    direction: str = WORKOUT_DIRECTION
+    # CardioMeasure; имеет смысл только у кардио.
+    cardio_measure: str = "distance"
 
     target_muscles: List[str] = Field(default_factory=list, sa_column=Column(JSON))
     auxiliary_muscles: List[str] = Field(default_factory=list, sa_column=Column(JSON))
@@ -259,16 +297,18 @@ class ExerciseWrite(SQLModel):
     name_en: Optional[str] = None
     other_names: List[str] = []
     movement_type: MovementType
+    direction: ExerciseDirection = WORKOUT_DIRECTION
+    cardio_measure: CardioMeasure = "distance"
 
     target_muscles: List[MuscleGroup]
     auxiliary_muscles: List[MuscleGroup] = []
     equipment: List[ExerciseEquipment] = []
     no_equipment: bool = False
 
-    description: str
+    description: str = ""
     advantages: List[str] = []
     disadvantages: List[str] = []
-    technique: List[str]
+    technique: List[str] = []
     features: List[str] = []
     suitable_for: List[str] = []
 
@@ -329,9 +369,6 @@ class ExerciseWrite(SQLModel):
     def _validate_description(cls, value: str) -> str:
         value = _clean_text(value)
 
-        if not value:
-            raise ValueError("Заполните блок «Что это такое?»")
-
         if len(value) > MAX_DESCRIPTION_LENGTH:
             raise ValueError(
                 f"Описание не длиннее {MAX_DESCRIPTION_LENGTH} символов"
@@ -355,12 +392,7 @@ class ExerciseWrite(SQLModel):
     @field_validator("technique")
     @classmethod
     def _validate_technique(cls, value: List[str]) -> List[str]:
-        cleaned = _clean_items(value, "Техника выполнения")
-
-        if not cleaned:
-            raise ValueError("Добавьте хотя бы один шаг техники выполнения")
-
-        return cleaned
+        return _clean_items(value, "Техника выполнения")
 
     @field_validator("advantages")
     @classmethod
@@ -423,7 +455,40 @@ class ExerciseWrite(SQLModel):
         return self
 
     @model_validator(mode="after")
+    def _validate_own_type(self) -> "ExerciseWrite":
+        # Тип движения «cardio» и направление «cardio» — только вместе,
+        # так же и «stretching».
+        if self.direction in OWN_TYPE_DIRECTIONS:
+            self.movement_type = self.direction
+        elif self.movement_type in OWN_TYPE_DIRECTIONS:
+            raise ValueError("Укажите тип движения")
+
+        return self
+
+    @model_validator(mode="after")
+    def _validate_workout_texts(self) -> "ExerciseWrite":
+        # Дополнительным упражнениям статья не нужна: хватает названия,
+        # типа движения и мышц.
+        if self.direction not in BODYWEIGHT_DIRECTIONS:
+            return self
+
+        if not self.description:
+            raise ValueError("Заполните блок «Что это такое?»")
+
+        if not self.technique:
+            raise ValueError("Добавьте хотя бы один шаг техники выполнения")
+
+        return self
+
+    @model_validator(mode="after")
     def _validate_equipment(self) -> "ExerciseWrite":
+        # Оборудование — это оборудование площадок; у дополнительных
+        # направлений его нет.
+        if self.direction not in BODYWEIGHT_DIRECTIONS:
+            self.equipment = []
+            self.no_equipment = False
+            return self
+
         if self.no_equipment and self.equipment:
             raise ValueError(
                 "Нельзя одновременно выбрать оборудование и «Без оборудования»"
@@ -443,6 +508,8 @@ class ExerciseRead(SQLModel):
     name_en: Optional[str] = None
     other_names: List[str] = []
     movement_type: str
+    direction: str
+    cardio_measure: str
 
     target_muscles: List[str]
     auxiliary_muscles: List[str]
@@ -522,6 +589,8 @@ def exercise_from_db(row: ExerciseDB) -> ExerciseRead:
         name_en=row.name_en,
         other_names=list(row.other_names or []),
         movement_type=row.movement_type,
+        direction=row.direction,
+        cardio_measure=row.cardio_measure,
         target_muscles=list(row.target_muscles or []),
         auxiliary_muscles=list(row.auxiliary_muscles or []),
         equipment=list(row.equipment or []),
@@ -544,6 +613,8 @@ def apply_exercise_write(row: ExerciseDB, data: ExerciseWrite) -> None:
     row.name_en = data.name_en
     row.other_names = list(data.other_names)
     row.movement_type = data.movement_type
+    row.direction = data.direction
+    row.cardio_measure = data.cardio_measure
     row.target_muscles = list(data.target_muscles)
     row.auxiliary_muscles = list(data.auxiliary_muscles)
     row.equipment = list(data.equipment)

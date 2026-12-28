@@ -61,6 +61,7 @@ class MovementType(str, enum.Enum):
     kneeDominant = "kneeDominant"  # Колено-доминантные
     hipDominant = "hipDominant"  # Тазо-доминантные
     ankleExtension = "ankleExtension"  # Разгибание стопы
+    grip = "grip"  # Хват
 
 
 # Значения старой классификации комплексов («Тяга / Жим / Ноги»),

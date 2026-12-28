@@ -7,7 +7,8 @@ import Button from "../ui/Button/Button";
 import type { MovementType, MuscleGroupKey } from "../../types/exercise";
 import type { Playground } from "../../types/playground";
 
-import { movementTypes } from "../../constants/movementTypes";
+import { hasOwnType } from "../../constants/exerciseDirections";
+import { strengthMovementTypes } from "../../constants/movementTypes";
 import { muscleGroups } from "../../constants/muscleGroups";
 
 import {
@@ -59,44 +60,47 @@ export default function ExerciseFilters({
 
     return (
         <div className="exercise-filters">
-            <div className="exercise-filters__group">
-                <h4 className="exercise-filters__title">Тип движения</h4>
+            {/* У кардио тип движения один — фильтровать нечего. */}
+            {!hasOwnType(filters.direction) && (
+                <div className="exercise-filters__group">
+                    <h4 className="exercise-filters__title">Тип движения</h4>
 
-                <div className="exercise-filters__chips">
-                    {
-                        movementTypes.map((type) => {
-                            const isActive = filters.movementTypes.includes(
-                                type.key
-                            );
+                    <div className="exercise-filters__chips">
+                        {
+                            strengthMovementTypes.map((type) => {
+                                const isActive = filters.movementTypes.includes(
+                                    type.key
+                                );
 
-                            return (
-                                <button
-                                    key={type.key}
-                                    type="button"
-                                    className={
-                                        "filter-chip filter-chip--movement" +
-                                        (isActive ? " filter-chip--active" : "")
-                                    }
-                                    style={
-                                        {
-                                            "--chip-color": type.color,
-                                        } as React.CSSProperties
-                                    }
-                                    aria-pressed={isActive}
-                                    onClick={() => toggleMovementType(type.key)}
-                                >
-                                    <span
-                                        className="filter-chip__dot"
-                                        aria-hidden="true"
-                                    />
+                                return (
+                                    <button
+                                        key={type.key}
+                                        type="button"
+                                        className={
+                                            "filter-chip filter-chip--movement" +
+                                            (isActive ? " filter-chip--active" : "")
+                                        }
+                                        style={
+                                            {
+                                                "--chip-color": type.color,
+                                            } as React.CSSProperties
+                                        }
+                                        aria-pressed={isActive}
+                                        onClick={() => toggleMovementType(type.key)}
+                                    >
+                                        <span
+                                            className="filter-chip__dot"
+                                            aria-hidden="true"
+                                        />
 
-                                    {type.label}
-                                </button>
-                            );
-                        })
-                    }
+                                        {type.label}
+                                    </button>
+                                );
+                            })
+                        }
+                    </div>
                 </div>
-            </div>
+            )}
 
             <div className="exercise-filters__group">
                 <h4 className="exercise-filters__title">Мышечные группы</h4>

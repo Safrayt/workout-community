@@ -1,13 +1,16 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import "../../styles/components/exercise-picker.css";
 
 import { useExercises } from "../../context/ExerciseContext";
 
 import { movementTypeLabels } from "../../constants/movementTypes";
-import { matchesSearchQuery } from "../../utils/exerciseFilters";
+import {
+    HIDDEN_DIRECTION_HINT,
+    useExerciseSuggestions,
+} from "../../hooks/useExerciseSuggestions";
 
-import type { Exercise } from "../../types/exercise";
+import type { Exercise, ExerciseDirection } from "../../types/exercise";
 
 type ExerciseSearchBoxProps = {
     /** Упражнения, которые не предлагать (уже выбранные). По умолчанию — все предлагаются. */
@@ -33,9 +36,10 @@ type ExerciseSearchBoxProps = {
      * что добавленное упражнение.
      */
     keepFocusAfterSelect?: boolean;
-};
 
-const MAX_SUGGESTIONS = 50;
+    /** Предлагать только это направление, не глядя на настройки профиля. */
+    direction?: ExerciseDirection;
+};
 
 const NO_IDS: string[] = [];
 
@@ -57,8 +61,9 @@ export default function ExerciseSearchBox({
     invalid = false,
     emptyText = "Все упражнения уже выбраны.",
     keepFocusAfterSelect = true,
+    direction,
 }: ExerciseSearchBoxProps) {
-    const { exercises, isLoading, loadError } = useExercises();
+    const { isLoading, loadError } = useExercises();
 
     const inputId = useId();
     const listId = useId();
@@ -69,16 +74,10 @@ export default function ExerciseSearchBox({
     const [highlighted, setHighlighted] = useState(0);
 
     // Подсказки: ещё не выбранные упражнения, подходящие под запрос.
-    const suggestions = useMemo(
-        () =>
-            exercises
-                .filter(
-                    (exercise) =>
-                        !excludedIds.includes(exercise.id) &&
-                        matchesSearchQuery(exercise, query)
-                )
-                .slice(0, MAX_SUGGESTIONS),
-        [exercises, excludedIds, query]
+    const { suggestions, hasHidden } = useExerciseSuggestions(
+        query,
+        excludedIds,
+        direction
     );
 
     const activeIndex = Math.min(highlighted, Math.max(suggestions.length - 1, 0));
@@ -206,9 +205,11 @@ export default function ExerciseSearchBox({
                                             isLoading
                                                 ? "Загружаем упражнения…"
                                                 : loadError
-                                                    ?? (query.trim() !== ""
-                                                        ? "Такого упражнения нет в базе."
-                                                        : emptyText)
+                                                    ?? (hasHidden
+                                                        ? HIDDEN_DIRECTION_HINT
+                                                        : query.trim() !== ""
+                                                            ? "Такого упражнения нет в базе."
+                                                            : emptyText)
                                         }
                                     </li>
                                 )

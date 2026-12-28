@@ -10,8 +10,12 @@ import type {
  */
 
 /** «+10 кг», «помощь 20 кг»; без веса — пустая строка. */
-export function formatRowWeight(row: ProgramSetRow): string {
-    return formatSignedWeight(signedWeight(row));
+export function formatRowWeight(
+    row: ProgramSetRow,
+    /** Вес снаряда (см. utils/apparatus.ts). */
+    apparatus = false
+): string {
+    return formatSignedWeight(signedWeight(row), apparatus);
 }
 
 /** Вес одним числом: дополнительный — положительный, помощь —
@@ -25,12 +29,16 @@ export function signedWeight(row: ProgramSetRow): number {
 }
 
 /** «+10 кг», «помощь 20 кг»; без веса — пустая строка. */
-export function formatSignedWeight(weight: number): string {
+export function formatSignedWeight(weight: number, apparatus = false): string {
     if (!weight) {
         return "";
     }
 
     const kg = String(Math.abs(weight)).replace(".", ",");
+
+    if (apparatus) {
+        return `${kg} кг`;
+    }
 
     return weight > 0 ? `+${kg} кг` : `помощь ${kg} кг`;
 }

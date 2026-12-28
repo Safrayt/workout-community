@@ -10,6 +10,7 @@ import {
 } from "../../constants/movementTypes";
 import { muscleGroupLabels, muscleGroups } from "../../constants/muscleGroups";
 import type { MovementType, MuscleGroupKey } from "../../types/exercise";
+import { formatDistance, formatTime } from "../../utils/cardio";
 import { formatFullDate } from "../../utils/exerciseStats";
 import {
     getMuscles,
@@ -35,10 +36,22 @@ function namesOf(keys: MuscleGroupKey[]): string {
         .join(", ");
 }
 
-function describeExercise({ name, reps, seconds }: DayExercise): string {
+function describeExercise({
+    name,
+    reps,
+    seconds,
+    meters,
+    isCardio,
+    isStretching,
+}: DayExercise): string {
     const volume = [
+        meters > 0 ? formatDistance(meters) : "",
         reps > 0 ? `${reps} повт.` : "",
-        seconds > 0 ? `${seconds} сек.` : "",
+        seconds > 0
+            ? isCardio || (isStretching && seconds >= 60)
+                ? formatTime(seconds)
+                : `${seconds} сек.`
+            : "",
     ]
         .filter(Boolean)
         .join(", ");

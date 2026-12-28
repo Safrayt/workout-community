@@ -1,3 +1,4 @@
+import { isBodyweightDirection } from "../constants/exerciseDirections";
 import { pluralizeRu } from "./pluralize";
 
 import type { Exercise, MovementType } from "../types/exercise";
@@ -141,7 +142,12 @@ export function toBarSegments(parts: MarathonPart[]): BarSegment[] {
 
 function idsOfType(exercises: Exercise[], type: MovementType): string[] {
     return exercises
-        .filter((exercise) => exercise.movementType === type)
+        // Целиком тип движения берёт калистенику (как на сервере).
+        .filter(
+            (exercise) =>
+                exercise.movementType === type &&
+                isBodyweightDirection(exercise.direction)
+        )
         .map((exercise) => exercise.id);
 }
 
@@ -171,6 +177,16 @@ export function toggleExercise(
     exercises: Exercise[],
     exercise: Exercise
 ): MarathonSelection {
+    // Дополнительные направления отмечаются только поимённо.
+    if (!isBodyweightDirection(exercise.direction)) {
+        return {
+            movementTypes: selection.movementTypes,
+            exerciseIds: selection.exerciseIds.includes(exercise.id)
+                ? selection.exerciseIds.filter((id) => id !== exercise.id)
+                : [...selection.exerciseIds, exercise.id],
+        };
+    }
+
     const type = exercise.movementType;
     const own = idsOfType(exercises, type);
     const wasFull = selection.movementTypes.includes(type);

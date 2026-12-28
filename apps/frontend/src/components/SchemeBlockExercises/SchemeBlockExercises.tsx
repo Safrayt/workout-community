@@ -1,3 +1,4 @@
+import { isApparatusItem } from "../../utils/apparatus";
 import { useMemo, useRef, useState } from "react";
 
 import ExerciseSearchBox from "../ExerciseSearchBox/ExerciseSearchBox";
@@ -146,7 +147,9 @@ function SetRowEditor({
 function RowsPreview({
     rows,
     hideLastRest,
+    apparatus,
 }: {
+    apparatus: boolean;
     rows: ProgramSetRow[];
     hideLastRest: boolean;
 }) {
@@ -170,7 +173,7 @@ function RowsPreview({
                         {
                             hasWeight && (
                                 <span className="program-scheme-content__set-weight">
-                                    {formatRowWeight(row) || "без веса"}
+                                    {formatRowWeight(row, apparatus) || "без веса"}
                                 </span>
                             )
                         }
@@ -217,10 +220,10 @@ function ExerciseCard({
     const [isNoteOpen, setIsNoteOpen] = useState(false);
     const [isReplacing, setIsReplacing] = useState(false);
 
-    const replaceWith = (exercise: Replacement) => {
+    const replaceWith = (exercise: Replacement, resetWeight: boolean) => {
         setIsReplacing(false);
         setIsNoteOpen(false);
-        onChange(replaceExercise(item, exercise));
+        onChange(replaceExercise(item, exercise, resetWeight));
 
         // Название своего упражнения вписывают в раскрытой карточке.
         if (exercise.kind === "text" && !isOpen) {
@@ -390,7 +393,11 @@ function ExerciseCard({
                                         setRows(
                                             last
                                                 ? [...rows, { ...last, count: 1 }]
-                                                : createRows()
+                                                : createRows(
+                                                      item.kind === "exercise"
+                                                          ? item.exerciseId
+                                                          : undefined
+                                                  )
                                         );
                                     }}
                                 >
@@ -430,6 +437,7 @@ function ExerciseCard({
                     ) : (
                         <>
                             <RowsPreview
+                            apparatus={isApparatusItem(item)}
                                 rows={shownItem.rows ?? []}
                                 hideLastRest={rows[rows.length - 1]?.count === 1}
                             />
@@ -538,7 +546,14 @@ export default function SchemeBlockExercises({
         apply([
             ...groups,
             {
-                items: [{ ...item, rows: createRows() }],
+                items: [
+                    {
+                        ...item,
+                        rows: createRows(
+                            item.kind === "exercise" ? item.exerciseId : undefined
+                        ),
+                    },
+                ],
                 restAfter: DEFAULT_TRANSITION_REST,
                 keys: [key],
             },

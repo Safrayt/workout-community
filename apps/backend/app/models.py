@@ -96,6 +96,14 @@ class User(UserBase, table=True):
     # через отдельный admin-эндпоинт.
     is_feed_restricted: bool = False
 
+    # Какие дополнительные направления упражнений предлагать этому
+    # пользователю при выборе (см. ExerciseDirection в models_exercise.py).
+    show_expanders: bool = False
+    show_free_weights: bool = False
+    show_machines: bool = False
+    show_cardio: bool = False
+    show_stretching: bool = False
+
     # "Последнее посещение сайта" в разделе "Пользователи" — не дата
     # входа в систему (токен живёт 24 часа и не перевыпускается при
     # каждом заходе), а именно последняя активность: обновляется
@@ -221,6 +229,12 @@ class UserUpdate(SQLModel):
     events_visible: Optional[bool] = None
     subscriptions_visible: Optional[bool] = None
 
+    show_expanders: Optional[bool] = None
+    show_free_weights: Optional[bool] = None
+    show_machines: Optional[bool] = None
+    show_cardio: Optional[bool] = None
+    show_stretching: Optional[bool] = None
+
 
 class UserRead(UserBase):
     """
@@ -249,3 +263,9 @@ class CurrentUserRead(UserRead):
     """
 
     has_recovery_key: bool
+
+    show_expanders: bool
+    show_free_weights: bool
+    show_machines: bool
+    show_cardio: bool
+    show_stretching: bool

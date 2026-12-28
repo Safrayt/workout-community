@@ -3,7 +3,9 @@ import { resolveMediaUrl } from "../media";
 import type {
     Exercise,
     ExerciseEquipmentKey,
+    ExerciseDirection,
     MovementType,
+    CardioMeasure,
     MuscleGroupKey,
 } from "../../types/exercise";
 import type { NewExercise } from "../../types/newExercise";
@@ -15,6 +17,8 @@ export type ApiExercise = {
     name_en: string | null;
     other_names: string[];
     movement_type: MovementType;
+    direction: ExerciseDirection;
+    cardio_measure?: CardioMeasure;
     target_muscles: MuscleGroupKey[];
     auxiliary_muscles: MuscleGroupKey[];
     equipment: ExerciseEquipmentKey[];
@@ -55,6 +59,8 @@ export function mapApiExerciseToExercise(api: ApiExercise): Exercise {
         nameEn: api.name_en ?? undefined,
         otherNames: api.other_names ?? [],
         movementType: api.movement_type,
+        direction: api.direction,
+        cardioMeasure: api.cardio_measure,
         targetMuscles: api.target_muscles,
         auxiliaryMuscles: api.auxiliary_muscles,
         equipment: api.equipment,
@@ -79,6 +85,8 @@ export function mapNewExerciseToApi(exercise: NewExercise) {
         name_en: exercise.nameEn.trim() === "" ? null : exercise.nameEn,
         other_names: exercise.otherNames,
         movement_type: exercise.movementType,
+        direction: exercise.direction,
+        cardio_measure: exercise.cardioMeasure ?? "distance",
         target_muscles: exercise.targetMuscles,
         auxiliary_muscles: exercise.auxiliaryMuscles,
         equipment: exercise.equipment,

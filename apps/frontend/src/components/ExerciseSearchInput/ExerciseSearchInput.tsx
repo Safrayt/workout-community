@@ -1,11 +1,14 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import "../../styles/components/exercise-search-input.css";
 
 import { useExercises } from "../../context/ExerciseContext";
 
 import { movementTypeLabels } from "../../constants/movementTypes";
-import { matchesSearchQuery } from "../../utils/exerciseFilters";
+import {
+    HIDDEN_DIRECTION_HINT,
+    useExerciseSuggestions,
+} from "../../hooks/useExerciseSuggestions";
 
 import type { Exercise } from "../../types/exercise";
 
@@ -18,8 +21,6 @@ type ExerciseSearchInputProps = {
 
     placeholder?: string;
 };
-
-const MAX_SUGGESTIONS = 50;
 
 /**
  * Поле поиска упражнения в базе упражнений (по русскому и английскому
@@ -36,7 +37,7 @@ export default function ExerciseSearchInput({
     onSelect,
     placeholder = "Начните вводить название упражнения…",
 }: ExerciseSearchInputProps) {
-    const { exercises, isLoading, loadError } = useExercises();
+    const { isLoading, loadError } = useExercises();
 
     const inputId = useId();
     const listId = useId();
@@ -46,13 +47,7 @@ export default function ExerciseSearchInput({
     const [isOpen, setIsOpen] = useState(false);
     const [highlighted, setHighlighted] = useState(0);
 
-    const suggestions = useMemo(
-        () =>
-            exercises
-                .filter((exercise) => matchesSearchQuery(exercise, query))
-                .slice(0, MAX_SUGGESTIONS),
-        [exercises, query]
-    );
+    const { suggestions, hasHidden } = useExerciseSuggestions(query, []);
 
     const activeIndex = Math.min(highlighted, Math.max(suggestions.length - 1, 0));
 
@@ -167,7 +162,10 @@ export default function ExerciseSearchInput({
                                         {
                                             isLoading
                                                 ? "Загружаем упражнения…"
-                                                : loadError ?? "Такого упражнения нет в базе."
+                                                : loadError ??
+                                                  (hasHidden
+                                                      ? HIDDEN_DIRECTION_HINT
+                                                      : "Такого упражнения нет в базе.")
                                         }
                                     </li>
                                 )

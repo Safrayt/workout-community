@@ -559,3 +559,10 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
 }
+
+/* Растяжка «на каждую сторону»: какая сторона сейчас. */
+.program-scheme-run__side {
+    margin: 0;
+    font-weight: 700;
+    text-align: center;
+}

@@ -19,6 +19,8 @@ def empty_volume() -> dict:
         "sets": 0,
         "reps": 0,
         "seconds": 0,
+        "meters": 0,
+        "best_set_meters": 0,
         "best_set_reps": 0,
         "best_set_seconds": 0,
         "max_added_weight_kg": None,
@@ -79,19 +81,31 @@ def scheme_volume(scheme: Optional[dict]) -> dict[str, dict]:
                 target = row.get("target") or {}
                 kind = target.get("kind")
                 reps = target.get("value" if kind in _REPS_KINDS else "reps") or 0
-                seconds = (
-                    0
-                    if kind in _REPS_KINDS or kind in _TIMER_KINDS
-                    else target.get("value") or 0
-                )
+                # Кардио: у целей «дистанция» и «повторения» время —
+                # необязательное второе значение, у «времени» — дистанция.
+                if kind == "distance":
+                    seconds = target.get("duration") or 0
+                    meters = target.get("value") or 0
+                elif kind in _REPS_KINDS or kind in _TIMER_KINDS:
+                    seconds = target.get("duration") or 0
+                    meters = 0
+                else:
+                    seconds = target.get("value") or 0
+                    meters = target.get("distance") or 0
 
-                if not reps and not seconds:
+                if not reps and not seconds and not meters:
                     continue
 
                 count = row.get("count") or 0
+                # «На каждую сторону»: в объём идут обе стороны, а лучший
+                # подход и сам подход — как записаны, на одну.
+                per_side = bool(target.get("per_side"))
+                sides = 2 if per_side else 1
                 volume["sets"] += count
-                volume["reps"] += count * reps
-                volume["seconds"] += count * seconds
+                volume["reps"] += count * reps * sides
+                volume["seconds"] += count * seconds * sides
+                volume["meters"] += count * meters
+                volume["best_set_meters"] = max(volume["best_set_meters"], meters)
                 volume["best_set_reps"] = max(volume["best_set_reps"], reps)
                 volume["best_set_seconds"] = max(volume["best_set_seconds"], seconds)
 
@@ -101,13 +115,19 @@ def scheme_volume(scheme: Optional[dict]) -> dict[str, dict]:
                         "count": count,
                         "reps": reps,
                         "seconds": seconds,
+                        "meters": meters,
                         "weight_kg": weight,
                         "rest": row.get("rest"),
                         "is_amrap": kind == "amrap",
+                        "per_side": per_side,
                     }
                 )
                 _add_load(
-                    volume["loads"], weight, count, count * reps, count * seconds
+                    volume["loads"],
+                    weight,
+                    count,
+                    count * reps * sides,
+                    count * seconds * sides,
                 )
 
                 if weight > 0:

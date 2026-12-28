@@ -1,3 +1,4 @@
+import { setApparatusExercises } from "../utils/apparatus";
 import {
     createContext,
     useCallback,
@@ -116,6 +117,9 @@ export function ExerciseProvider({ children }: { children: React.ReactNode }) {
             current.filter((exercise) => exercise.id !== id)
         );
     }
+
+    // До отрисовки потребителей: они сразу подписывают вес правильно.
+    setApparatusExercises(exercises);
 
     return (
         <ExerciseContext.Provider

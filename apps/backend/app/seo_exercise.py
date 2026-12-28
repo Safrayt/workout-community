@@ -12,6 +12,8 @@ from __future__ import annotations
 from html import escape
 from urllib.parse import quote
 
+from app.models_exercise import BODYWEIGHT_DIRECTIONS
+
 MOVEMENT_TYPES = {
     "pull": "Тяговые",
     "push": "Жимовые",
@@ -20,6 +22,9 @@ MOVEMENT_TYPES = {
     "kneeDominant": "Колено-доминантные",
     "hipDominant": "Тазо-доминантные",
     "ankleExtension": "Разгибание стопы",
+    "grip": "Хват",
+    "cardio": "Кардио",
+    "stretching": "Растяжка",
 }
 
 MUSCLES = {
@@ -170,7 +175,9 @@ def exercise_body_html(
             _fact("Тип движения", MOVEMENT_TYPES.get(row.movement_type, "").lower()),
             _fact(
                 "Оборудование",
-                describe_equipment(row.equipment or [], row.no_equipment),
+                describe_equipment(row.equipment or [], row.no_equipment)
+                if row.direction in BODYWEIGHT_DIRECTIONS
+                else "",
             ),
             _fact("Целевые мышцы", ", ".join(muscle_names(row.target_muscles))),
             _fact(

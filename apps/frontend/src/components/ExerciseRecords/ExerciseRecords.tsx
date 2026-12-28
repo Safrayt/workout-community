@@ -24,10 +24,11 @@ export default function ExerciseRecords({
                         to={getWorkoutEntryPath(nickname, record.entryId)}
                         className="exercise-records__card"
                     >
-                        <span className="exercise-records__value">{record.value}</span>
+                        <span className="exercise-records__value">{record.text ?? record.value}</span>
                         <span>{record.label}</span>
                         <span className="exercise-records__meta">
-                            {formatFullDate(record.date)} · {record.load}
+                            {formatFullDate(record.date)}
+                            {record.load && ` · ${record.load}`}
                         </span>
                     </Link>
                 </li>

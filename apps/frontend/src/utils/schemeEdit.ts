@@ -1,3 +1,5 @@
+import { getCardioMeasure, isStretching } from "./apparatus";
+import { defaultCardioKind } from "./cardio";
 import type {
     ProgramBlock,
     ProgramBlockItem,
@@ -75,7 +77,12 @@ function withDefaultRows(block: ProgramBlock): ProgramBlock {
             void target;
             void rounds;
 
-            return { ...rest, rows: createRows() } as ProgramBlockItem;
+            return {
+                ...rest,
+                rows: createRows(
+                    rest.kind === "exercise" ? rest.exerciseId : undefined
+                ),
+            } as ProgramBlockItem;
         }),
     }));
 
@@ -299,8 +306,25 @@ export function syncTogetherGroups(block: ProgramBlock): ProgramBlock {
 
 // --- Строки ------------------------------------------------------------------
 
-export function createRows(): ProgramSetRow[] {
-    return [{ count: DEFAULT_SETS, target: { kind: "reps" }, rest: DEFAULT_REST }];
+export function createRows(exerciseId?: string): ProgramSetRow[] {
+    const cardio = getCardioMeasure(exerciseId);
+
+    if (isStretching(exerciseId)) {
+        return [
+            { count: DEFAULT_SETS, target: { kind: "seconds" }, rest: DEFAULT_REST },
+        ];
+    }
+
+    // Пробежку чаще делают один раз, а не тремя подходами.
+    return [
+        cardio
+            ? {
+                  count: 1,
+                  target: { kind: defaultCardioKind(cardio) },
+                  rest: DEFAULT_REST,
+              }
+            : { count: DEFAULT_SETS, target: { kind: "reps" }, rest: DEFAULT_REST },
+    ];
 }
 
 /** Цель после смены типа: что имеет смысл, переносится. */
@@ -325,6 +349,10 @@ function retarget(
         // одно в другое.
         value: isSameUnit ? target?.value : undefined,
         ...(countsReps ? { withReps: true, reps: target?.reps } : {}),
+        ...(target?.perSide &&
+        (kind === "seconds" || kind === "reps" || kind === "max")
+            ? { perSide: true }
+            : {}),
     };
 }
 

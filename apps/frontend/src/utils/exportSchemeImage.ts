@@ -1,6 +1,7 @@
 import type { ProgramBlock, ProgramScheme } from "../types/program";
 
 import { isAutoScheme } from "./programAuto";
+import { isApparatusItem } from "./apparatus";
 import { buildRoundTable, formatRoundLabel } from "./schemeRounds";
 import {
     buildSchemeView,
@@ -363,7 +364,9 @@ function buildBlockSegments(
             addDetails(
                 [
                     formatRowSummary(row),
-                    hasWeight ? formatRowWeight(row) || "без веса" : "",
+                    hasWeight
+                        ? formatRowWeight(row, isApparatusItem(item)) || "без веса"
+                        : "",
                     formatRowRest(row),
                 ]
                     .filter(Boolean)

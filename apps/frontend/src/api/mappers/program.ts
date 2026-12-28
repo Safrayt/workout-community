@@ -27,10 +27,13 @@ import { resolveMediaUrl } from "../media";
 // types/program.ts) и просто хранится бэкендом, не пересчитывается.
 
 export type ApiProgramItemTarget = {
-    kind: "reps" | "seconds" | "max" | "amrap" | "emom" | "percent_max";
+    kind: "reps" | "seconds" | "max" | "amrap" | "emom" | "percent_max" | "distance";
     value: number;
     with_reps?: boolean;
     reps?: number | null;
+    distance?: number | null;
+    duration?: number | null;
+    per_side?: boolean;
 };
 
 export type ApiProgramSetRow = {
@@ -111,6 +114,9 @@ function mapApiTargetToTarget(
               value: target.value,
               withReps: target.with_reps || undefined,
               reps: target.reps ?? undefined,
+              distance: target.distance ?? undefined,
+              duration: target.duration ?? undefined,
+              perSide: target.per_side || undefined,
           }
         : undefined;
 }
@@ -141,6 +147,10 @@ function mapTargetToApi(
             withReps && target.reps !== undefined && target.reps >= 0
                 ? target.reps
                 : null,
+        // Второе значение кардио; сервер сам отбросит лишнее для типа.
+        distance: target.distance || null,
+        duration: target.duration || null,
+        per_side: target.perSide === true,
     };
 }
 

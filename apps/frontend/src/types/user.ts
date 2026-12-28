@@ -24,6 +24,13 @@ export type User = {
      */
     isAdmin: boolean;
 
+    /** Дополнительные направления упражнений (только свой профиль). */
+    showExpanders?: boolean;
+    showFreeWeights?: boolean;
+    showMachines?: boolean;
+    showCardio?: boolean;
+    showStretching?: boolean;
+
     /**
      * Модерационное ограничение — не выбор самого пользователя (для
      * этого есть privacySettings выше), а решение администратора:

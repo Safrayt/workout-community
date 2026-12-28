@@ -408,15 +408,19 @@ type ApiExerciseStats = {
             count: number;
             reps: number;
             seconds: number;
+            meters: number;
             weight_kg: number;
             rest: number | null;
             is_amrap?: boolean;
+            per_side?: boolean;
         }[];
         sets: number;
         reps: number;
         seconds: number;
         best_set_reps: number;
         best_set_seconds: number;
+        meters: number;
+        best_set_meters: number;
         max_added_weight_kg: number | null;
         loads: {
             weight_kg: number;
@@ -465,15 +469,19 @@ async function fetchExerciseStats(userId: string): Promise<ExerciseStats[]> {
                 count: row.count,
                 reps: row.reps,
                 seconds: row.seconds,
+                meters: row.meters,
                 weightKg: row.weight_kg,
                 rest: row.rest ?? undefined,
                 isAmrap: row.is_amrap || undefined,
+                perSide: row.per_side || undefined,
             })),
             sets: workout.sets,
             reps: workout.reps,
             seconds: workout.seconds,
             bestSetReps: workout.best_set_reps,
             bestSetSeconds: workout.best_set_seconds,
+            meters: workout.meters,
+            bestSetMeters: workout.best_set_meters,
             maxAddedWeightKg: workout.max_added_weight_kg ?? undefined,
             loads: workout.loads.map((load) => ({
                 weightKg: load.weight_kg,

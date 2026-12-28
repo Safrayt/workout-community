@@ -15,12 +15,16 @@ export type ExerciseSetRow = {
     count: number;
     reps: number;
     seconds: number;
+    /** Только у кардио на дистанцию. */
+    meters: number;
     /** Как в ExerciseLoad. */
     weightKg: number;
     /** Пауза после подхода, секунды. */
     rest?: number;
     /** Повторения за время AMRAP. */
     isAmrap?: boolean;
+    /** reps и seconds даны на одну сторону из двух. */
+    perSide?: boolean;
 };
 
 /** Одна тренировочная запись, в которой было упражнение. */
@@ -35,8 +39,10 @@ export type ExerciseWorkout = {
     sets: number;
     reps: number;
     seconds: number;
+    meters: number;
     bestSetReps: number;
     bestSetSeconds: number;
+    bestSetMeters: number;
     maxAddedWeightKg?: number;
     /** Тот же объём в разбивке по нагрузке, по возрастанию веса. */
     loads: ExerciseLoad[];

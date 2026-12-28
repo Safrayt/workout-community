@@ -1,11 +1,20 @@
-import type { Exercise, MovementType, MuscleGroupKey } from "../types/exercise";
+import type {
+    Exercise,
+    ExerciseDirection,
+    MovementType,
+    MuscleGroupKey,
+} from "../types/exercise";
 import type { PlaygroundEquipment } from "../types/playground";
 
 import { movementTypeKeys } from "../constants/movementTypes";
 import { muscleGroupKeys } from "../constants/muscleGroups";
+import { exerciseDirectionKeys } from "../constants/exerciseDirections";
 import { isExerciseAvailableAt } from "./exerciseEquipment";
 
 export type ExerciseFilterState = {
+    /** Вкладка направления. Фильтром в «счётчике фильтров» не считается. */
+    direction: ExerciseDirection;
+
     /** Выбранные типы движения. Пусто — любые. */
     movementTypes: MovementType[];
 
@@ -28,6 +37,7 @@ export type ExerciseFilterState = {
 };
 
 export const emptyExerciseFilters: ExerciseFilterState = {
+    direction: "workout",
     movementTypes: [],
     muscles: [],
     playgroundId: "",
@@ -115,6 +125,10 @@ export function filterExercises(
     playgroundEquipment?: PlaygroundEquipment[]
 ): Exercise[] {
     const matching = exercises.filter((exercise) => {
+        if (exercise.direction !== filters.direction) {
+            return false;
+        }
+
         if (
             filters.movementTypes.length > 0 &&
             !filters.movementTypes.includes(exercise.movementType)
@@ -167,6 +181,7 @@ const MOVEMENT_PARAM = "movement";
 const MUSCLES_PARAM = "muscles";
 const PLAYGROUND_PARAM = "playground";
 const QUERY_PARAM = "q";
+const DIRECTION_PARAM = "dir";
 
 /** id площадки в ссылке длиннее этого не бывает — лишнее отбрасываем. */
 const MAX_PLAYGROUND_ID_LENGTH = 100;
@@ -195,6 +210,10 @@ export function parseExerciseFilters(
     params: URLSearchParams
 ): ExerciseFilterState {
     return {
+        direction:
+            exerciseDirectionKeys.find(
+                (key) => key === params.get(DIRECTION_PARAM)
+            ) ?? "workout",
         movementTypes: parseList(params.get(MOVEMENT_PARAM), movementTypeKeys),
         muscles: parseList(params.get(MUSCLES_PARAM), muscleGroupKeys),
         playgroundId: (params.get(PLAYGROUND_PARAM) ?? "").slice(
@@ -214,6 +233,12 @@ export function writeExerciseFilters(
     filters: ExerciseFilterState
 ): URLSearchParams {
     const next = new URLSearchParams(params);
+
+    if (filters.direction !== "workout") {
+        next.set(DIRECTION_PARAM, filters.direction);
+    } else {
+        next.delete(DIRECTION_PARAM);
+    }
 
     if (filters.movementTypes.length > 0) {
         next.set(MOVEMENT_PARAM, filters.movementTypes.join(","));

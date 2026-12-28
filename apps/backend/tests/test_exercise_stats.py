@@ -62,6 +62,8 @@ def test_volume_counts_reps_seconds_and_weight():
         "sets": 4,
         "reps": 44,
         "seconds": 0,
+        "meters": 0,
+        "best_set_meters": 0,
         "best_set_reps": 14,
         "best_set_seconds": 0,
         "max_added_weight_kg": 5,
@@ -120,9 +122,11 @@ def test_stats_are_grouped_by_exercise_and_ordered_by_date(client, session):
             "count": 2,
             "reps": 8,
             "seconds": 0,
+            "meters": 0,
             "weight_kg": 0,
             "rest": 60,
             "is_amrap": False,
+            "per_side": False,
         }
     ]
 

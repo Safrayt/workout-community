@@ -1,3 +1,4 @@
+import type { ExerciseDirection } from "../../types/exercise";
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 
@@ -17,6 +18,20 @@ import {
 import type { PrivacySettings } from "../../types/privacySettings";
 
 import { downloadDiaryExport } from "../../api/diary";
+import { exerciseDirections } from "../../constants/exerciseDirections";
+
+type ToggledDirection = (typeof exerciseDirections)[number] & {
+    key: Exclude<ExerciseDirection, "workout">;
+};
+
+/** Поле пользователя, которым включается направление. */
+const DIRECTION_FIELDS = {
+    expanders: "showExpanders",
+    free_weights: "showFreeWeights",
+    machines: "showMachines",
+    cardio: "showCardio",
+    stretching: "showStretching",
+} as const;
 
 /**
  * /profile/settings — приватность отдельных разделов публичного
@@ -113,6 +128,43 @@ export default function AccountSettings() {
                             updatePrivacy({ subscriptionsVisible: checked })
                         }
                     />
+                </div>
+
+                <h4 className="account-settings__group-title">
+                    Упражнения
+                </h4>
+
+                <p className="account-settings__group-hint">
+                    Упражнения калистеники предлагаются всегда. Если нужны и
+                    другие, включи их. На уже записанные
+                    тренировки и статистику эти настройки не влияют.
+                </p>
+
+                <div className="account-settings__list">
+                    {exerciseDirections
+                        .filter(
+                            (direction): direction is ToggledDirection =>
+                                direction.key !== "workout"
+                        )
+                        .map((direction) => {
+                            const field = DIRECTION_FIELDS[direction.key];
+
+                            return (
+                                <Switch
+                                    key={direction.key}
+                                    id={`exercises-${direction.key}`}
+                                    label={direction.label}
+                                    description={direction.hint}
+                                    checked={currentUser[field] === true}
+                                    onChange={(checked) =>
+                                        setCurrentUser({
+                                            ...currentUser,
+                                            [field]: checked,
+                                        })
+                                    }
+                                />
+                            );
+                        })}
                 </div>
 
                 <SecuritySettings />

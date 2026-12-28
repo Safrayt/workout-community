@@ -38,6 +38,11 @@ def _to_current_user_read(user: User) -> CurrentUserRead:
     return CurrentUserRead(
         **UserRead.model_validate(user).model_dump(),
         has_recovery_key=user.recovery_key_hash is not None,
+        show_expanders=user.show_expanders,
+        show_free_weights=user.show_free_weights,
+        show_machines=user.show_machines,
+        show_cardio=user.show_cardio,
+        show_stretching=user.show_stretching,
     )
 
 

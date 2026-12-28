@@ -104,6 +104,12 @@ MAX_ROUNDS = 50
 MAX_REST_SECONDS = 3600
 MAX_TARGET_REPS = 999
 MAX_TARGET_SECONDS = 3600
+# Кардио длиннее и «крупнее»: пробежка на несколько часов, тысячи прыжков.
+# Направление упражнения схема не знает, поэтому это пределы для целей
+# «время» и «повторения» вообще; силовые поля на сайте ограничены строже.
+MAX_LONG_SECONDS = 36000
+MAX_LONG_REPS = 9999
+MAX_DISTANCE_METERS = 1_000_000
 # «% от максимума»: коэффициент в процентах (50 — это «максимум × 0,5»).
 MAX_TARGET_PERCENT = 1000
 
@@ -132,6 +138,8 @@ class ProgramTargetKind(str, enum.Enum):
     # 0,5»). Сами повторения (или секунды) считаются при показе из
     # статистики того, кто смотрит схему; в записи дневника такой цели нет.
     percent_max = "percent_max"
+    # Только кардио: value — метры.
+    distance = "distance"
 
 
 class ProgramBlockOrder(str, enum.Enum):
@@ -168,11 +176,37 @@ class ProgramItemTarget(SQLModel):
     # выполнения не показывается — он нужен как значение по умолчанию,
     # когда человек после подхода отмечает, сколько сделал.
     with_reps: bool = False
-    reps: Optional[int] = Field(default=None, ge=1, le=MAX_TARGET_REPS)
+    reps: Optional[int] = Field(default=None, ge=1, le=MAX_LONG_REPS)
+    # Только кардио, необязательные вторые значения: метры к цели «время»
+    # и секунды к целям «дистанция» и «повторения».
+    distance: Optional[int] = Field(default=None, ge=1, le=MAX_DISTANCE_METERS)
+    duration: Optional[int] = Field(default=None, ge=1, le=MAX_LONG_SECONDS)
+    # «На каждую сторону» (растяжка, эспандеры): value — на одну сторону,
+    # подход делается дважды. Для «времени», «повторений» и «максимума».
+    per_side: bool = False
 
     @model_validator(mode="after")
     def _check_value(self) -> "ProgramItemTarget":
-        if self.kind in (ProgramTargetKind.reps, ProgramTargetKind.max):
+        if self.kind != ProgramTargetKind.seconds:
+            self.distance = None
+
+        if self.kind not in (ProgramTargetKind.distance, ProgramTargetKind.reps):
+            self.duration = None
+
+        if self.kind not in (
+            ProgramTargetKind.seconds,
+            ProgramTargetKind.reps,
+            ProgramTargetKind.max,
+        ):
+            self.per_side = False
+
+        if self.kind == ProgramTargetKind.distance:
+            limit = MAX_DISTANCE_METERS
+        elif self.kind == ProgramTargetKind.reps:
+            limit = MAX_LONG_REPS
+        elif self.kind == ProgramTargetKind.seconds:
+            limit = MAX_LONG_SECONDS
+        elif self.kind == ProgramTargetKind.max:
             limit = MAX_TARGET_REPS
         elif self.kind == ProgramTargetKind.percent_max:
             limit = MAX_TARGET_PERCENT
@@ -200,7 +234,16 @@ class ProgramItemTarget(SQLModel):
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler):
-        return _drop_defaults(handler(self), {"with_reps": False, "reps": None})
+        return _drop_defaults(
+            handler(self),
+            {
+                "with_reps": False,
+                "reps": None,
+                "distance": None,
+                "duration": None,
+                "per_side": False,
+            },
+        )
 
 
 class ProgramWeightKind(str, enum.Enum):

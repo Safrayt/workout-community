@@ -1,3 +1,11 @@
+import { cardioMeasureOfItem } from "./apparatus";
+import {
+    formatCardioResult,
+    MAX_CARDIO_SECONDS,
+    MAX_DISTANCE_METERS,
+    targetExtra,
+} from "./cardio";
+import type { CardioMeasure } from "../types/exercise";
 import type {
     ProgramBlock,
     ProgramBlockItem,
@@ -16,6 +24,7 @@ import {
 } from "./programAuto";
 import { pluralizeRu } from "./pluralize";
 import { formatSignedWeight, hasSetRows, signedWeight } from "./schemeRows";
+import { isApparatusItem } from "./apparatus";
 
 /**
  * Прохождение автоматической схемы: из схемы строится последовательность
@@ -171,10 +180,13 @@ function appendRowSteps(
                         targetKind: row.target?.kind ?? "reps",
                         targetValue: stepTargetValue(row.target),
                         trackReps:
-                            row.target?.kind === "amrap" ||
+                            // У кардио повторения — второе значение, а не
+                            // отдельный счётчик (см. utils/cardio).
+                            !cardioMeasureOfItem(item) &&
+                            (row.target?.kind === "amrap" ||
                             row.target?.kind === "emom" ||
                             (row.target?.kind === "seconds" &&
-                                row.target.withReps === true),
+                                row.target.withReps === true)),
                         targetReps: row.target?.reps ?? 0,
                         weight: together
                             ? undefined
@@ -419,6 +431,10 @@ export type RunState = RunIds & {
     /** Когда нажали «Старт» на упражнении на время. */
     workStartedAt?: number;
 
+    /** «На каждую сторону»: первая сторона подхода уже сделана — сколько
+     *  секунд она заняла и на каком это шаге. */
+    firstSide?: { stepIndex: number; seconds: number };
+
     /** Когда закончится отдых; нет — отдыха нет, ждём «Дальше». */
     restEndsAt?: number;
 
@@ -427,6 +443,9 @@ export type RunState = RunIds & {
 
     /** Повторения, сделанные за время, — только у шагов с trackReps. */
     repsResults: Record<number, number>;
+
+    /** Кардио: второе значение подхода (метры, повторения или секунды). */
+    extras?: Record<number, number>;
 
     /** EMOM: сколько повторений человек указал сейчас для упражнения
      *  (ключ — groupKey). Меняется в любой момент, а на нуле таймера
@@ -454,6 +473,41 @@ export type RunState = RunIds & {
 };
 
 export const MAX_RESULT = 9999;
+
+/** Предел результата подхода: у дистанции (метры) и времени он больше,
+ *  чем у повторений. */
+export function maxStepResult(kind: ProgramTargetKind): number {
+    return kind === "distance"
+        ? MAX_DISTANCE_METERS
+        : kind === "seconds"
+          ? MAX_CARDIO_SECONDS
+          : MAX_RESULT;
+}
+
+/**
+ * Второе значение кардио-подхода: то, что человек отметил, а пока не
+ * менял — по плану. 0 — не указано.
+ */
+export function stepExtra(
+    step: RunStep,
+    extras: Record<number, number> | undefined
+): number {
+    const measure = cardioMeasureOfItem(step.item);
+
+    return measure
+        ? extras?.[step.index] ?? targetExtra(step.item.target, measure) ?? 0
+        : 0;
+}
+
+export function setStepExtra(
+    state: RunState,
+    stepIndex: number,
+    value: number
+): RunState {
+    const safe = Math.max(0, Math.floor(value));
+
+    return { ...state, extras: { ...state.extras, [stepIndex]: safe } };
+}
 
 // Должно совпадать с MAX_WEIGHT_KG в app/models_program.py.
 export const MAX_WEIGHT_KG = 500;
@@ -595,6 +649,10 @@ export function parseRunState(
             typeof state.repsResults === "object" && state.repsResults !== null
                 ? state.repsResults
                 : {},
+        extras:
+            typeof state.extras === "object" && state.extras !== null
+                ? state.extras
+                : {},
         emomReps:
             typeof state.emomReps === "object" && state.emomReps !== null
                 ? state.emomReps
@@ -621,6 +679,37 @@ export function startTimedWork(state: RunState, now: number): RunState {
     return state.workStartedAt === undefined
         ? { ...state, workStartedAt: now }
         : state;
+}
+
+/** Подход на время «на каждую сторону»: таймер запускается дважды. */
+export function isTwoSidedStep(step: RunStep): boolean {
+    return step.targetKind === "seconds" && step.item.target?.perSide === true;
+}
+
+/** Первая сторона сделана: таймер останавливается и ждёт «Старт» для
+ *  второй. */
+export function finishFirstSide(
+    state: RunState,
+    steps: RunStep[],
+    now: number
+): RunState {
+    const step = steps[state.stepIndex];
+
+    if (state.workStartedAt === undefined) {
+        return state;
+    }
+
+    return {
+        ...state,
+        firstSide: {
+            stepIndex: state.stepIndex,
+            seconds: Math.min(
+                maxStepResult(step.targetKind),
+                Math.max(1, Math.round((now - state.workStartedAt) / 1000))
+            ),
+        },
+        workStartedAt: undefined,
+    };
 }
 
 /** Сколько повторений сейчас указано для EMOM-упражнения: то, что
@@ -794,15 +883,21 @@ export function completeWork(
     // бывает.
     const timedLimit = isRepsOnlyTimedKind(step.targetKind)
         ? step.targetValue
-        : MAX_RESULT;
+        : maxStepResult(step.targetKind);
 
-    const result =
+    const timed =
         isTimedKind(step.targetKind) && state.workStartedAt !== undefined
             ? Math.min(
                   timedLimit,
                   Math.max(1, Math.round((now - state.workStartedAt) / 1000))
               )
             : step.targetValue;
+
+    // Две стороны записываются одним числом — средним на сторону.
+    const result =
+        state.firstSide?.stepIndex === state.stepIndex
+            ? Math.round((state.firstSide.seconds + timed) / 2)
+            : timed;
 
     const results = { ...state.results, [state.stepIndex]: result };
 
@@ -862,6 +957,7 @@ export function completeWork(
 
     return {
         ...state,
+        firstSide: undefined,
         stepIndex: end,
         phase: "rest",
         results,
@@ -875,9 +971,10 @@ export function completeWork(
 export function setStepResult(
     state: RunState,
     stepIndex: number,
-    value: number
+    value: number,
+    max: number = MAX_RESULT
 ): RunState {
-    const safe = Math.min(MAX_RESULT, Math.max(0, Math.floor(value)));
+    const safe = Math.min(max, Math.max(0, Math.floor(value)));
 
     return { ...state, results: { ...state.results, [stepIndex]: safe } };
 }
@@ -1066,16 +1163,57 @@ function describeValues(
     return `${values.join(", ")} ${resultUnit(step.targetKind, values[values.length - 1], step.item.target?.unit)}${repsNote}`;
 }
 
+/** «10 × 100 м», «5 км за 28:10»: одинаковые подходы подряд вместе. */
+function describeCardio(
+    kind: ProgramTargetKind,
+    measure: CardioMeasure,
+    values: number[],
+    extras: number[]
+): string {
+    const texts = values.map((value, index) =>
+        formatCardioResult(kind, measure, value, extras[index])
+    );
+    const parts: string[] = [];
+    let start = 0;
+
+    for (let end = 1; end <= texts.length; end += 1) {
+        if (end < texts.length && texts[end] === texts[start]) {
+            continue;
+        }
+
+        const count = end - start;
+
+        parts.push(count > 1 ? `${count} × ${texts[start]}` : texts[start]);
+        start = end;
+    }
+
+    return parts.join("; ");
+}
+
+/** «На каждую сторону» дописывается к значениям, до веса. */
+function describeSides(step: RunStep, values: number[], reps: number[]): string {
+    const text = describeValues(step, values, reps);
+
+    return step.item.target?.perSide ? `${text} на каждую сторону` : text;
+}
+
 /** Подходы подряд с одним весом объединяются: «10, 10 повторений,
  *  +10 кг; 8 повторений, без веса». */
 function describeResults(
     step: RunStep,
     values: number[],
     reps: number[],
-    weights: string[]
+    weights: string[],
+    extras: number[]
 ): string {
+    const measure = cardioMeasureOfItem(step.item);
+
+    if (measure) {
+        return describeCardio(step.targetKind, measure, values, extras);
+    }
+
     if (weights.every((weight) => !weight)) {
-        return describeValues(step, values, reps);
+        return describeSides(step, values, reps);
     }
 
     const parts: string[] = [];
@@ -1087,7 +1225,7 @@ function describeResults(
         }
 
         parts.push(
-            `${describeValues(step, values.slice(start, end), reps.slice(start, end))}, ${weights[start] || "без веса"}`
+            `${describeSides(step, values.slice(start, end), reps.slice(start, end))}, ${weights[start] || "без веса"}`
         );
         start = end;
     }
@@ -1106,7 +1244,8 @@ export function buildRunSummaryBlocks(
     nameOf: (item: ProgramBlockItem) => string,
     repsResults: Record<number, number> = {},
     togetherReps: Record<number, Record<string, number>> = {},
-    actual: ActualWeights = {}
+    actual: ActualWeights = {},
+    extras: Record<number, number> = {}
 ): RunSummaryBlock[] {
     const groups = new Map<
         string,
@@ -1116,6 +1255,7 @@ export function buildRunSummaryBlocks(
             values: number[];
             reps: number[];
             weights: string[];
+            extras: number[];
         }
     >();
 
@@ -1134,7 +1274,8 @@ export function buildRunSummaryBlocks(
                   item: entry.item,
                   reps: togetherReps[step.index]?.[entry.groupKey] ?? entry.reps,
                   weight: formatSignedWeight(
-                      weightOf(actual, steps, step.index, entry.groupKey)
+                      weightOf(actual, steps, step.index, entry.groupKey),
+                      isApparatusItem(entry.item)
                   ),
               }))
             : [
@@ -1143,7 +1284,8 @@ export function buildRunSummaryBlocks(
                       item: step.item,
                       reps: repsResults[step.index] ?? step.targetReps,
                       weight: formatSignedWeight(
-                          weightOf(actual, steps, step.index)
+                          weightOf(actual, steps, step.index),
+                          isApparatusItem(step.item)
                       ),
                   },
               ];
@@ -1155,6 +1297,7 @@ export function buildRunSummaryBlocks(
                 group.values.push(value);
                 group.reps.push(reps);
                 group.weights.push(weight);
+                group.extras.push(stepExtra(step, extras));
             } else {
                 groups.set(groupKey, {
                     step,
@@ -1162,6 +1305,7 @@ export function buildRunSummaryBlocks(
                     values: [value],
                     reps: [reps],
                     weights: [weight],
+                    extras: [stepExtra(step, extras)],
                 });
             }
         });
@@ -1169,7 +1313,7 @@ export function buildRunSummaryBlocks(
 
     const blocks: RunSummaryBlock[] = [];
 
-    groups.forEach(({ step, item, values, reps, weights }) => {
+    groups.forEach(({ step, item, values, reps, weights, extras }) => {
         let block = blocks.find((item) => item.blockIndex === step.blockIndex);
 
         if (!block) {
@@ -1197,7 +1341,7 @@ export function buildRunSummaryBlocks(
 
         set.entries.push({
             name: nameOf(item),
-            results: describeResults(step, values, reps, weights),
+            results: describeResults(step, values, reps, weights, extras),
         });
     });
 
@@ -1244,6 +1388,7 @@ export type RunDescriptionInput = {
 
     /** Фактический вес (см. RunState.weights и togetherWeights). */
     weights?: RunState["weights"];
+    extras?: Record<number, number>;
     togetherWeights?: RunState["togetherWeights"];
     nameOf: (item: ProgramBlockItem) => string;
 
@@ -1297,7 +1442,8 @@ export function buildRunDescription(input: RunDescriptionInput): string {
         input.nameOf,
         input.repsResults,
         input.togetherReps,
-        { weights: input.weights, togetherWeights: input.togetherWeights }
+        { weights: input.weights, togetherWeights: input.togetherWeights },
+        input.extras
     );
 
     const body = blocks

@@ -1,7 +1,10 @@
+import type { CardioMeasure } from "../types/exercise";
 import type { ExerciseWorkout } from "../types/exerciseStats";
 
+import { formatDistance, formatPace, formatTime } from "./cardio";
+
 /** Что откладывать на графике: у статических упражнений повторений нет. */
-export type VolumeMetric = "reps" | "seconds";
+export type VolumeMetric = "reps" | "seconds" | "meters";
 
 export type VolumeSegment = { weightKg: number; value: number; sets: number };
 
@@ -22,8 +25,12 @@ export function getLoadKind(weightKg: number): LoadKind {
     return weightKg > 0 ? "added" : "assist";
 }
 
-export function formatLoad(weightKg: number): string {
+export function formatLoad(weightKg: number, apparatus = false): string {
     const kg = String(Math.abs(weightKg)).replace(".", ",");
+
+    if (apparatus) {
+        return weightKg ? `${kg} кг` : "Вес не указан";
+    }
 
     return {
         body: "Свой вес",
@@ -32,11 +39,51 @@ export function formatLoad(weightKg: number): string {
     }[getLoadKind(weightKg)];
 }
 
-export function getVolumeMetric(workouts: ExerciseWorkout[]): VolumeMetric {
-    const hasReps = workouts.some((workout) => workout.reps > 0);
+/** У кардио сначала то, что измеряет упражнение, а пока оно нигде не
+ *  записано — время. */
+export function getVolumeMetric(
+    workouts: ExerciseWorkout[],
+    cardio?: CardioMeasure
+): VolumeMetric {
+    const primary: VolumeMetric = cardio === "distance" ? "meters" : "reps";
+    const hasPrimary = workouts.some((workout) => workout[primary] > 0);
     const hasSeconds = workouts.some((workout) => workout.seconds > 0);
 
-    return !hasReps && hasSeconds ? "seconds" : "reps";
+    return !hasPrimary && hasSeconds ? "seconds" : primary;
+}
+
+/** У растяжки сначала время, а если записаны только повторения — они. */
+export function getStretchMetric(workouts: ExerciseWorkout[]): VolumeMetric {
+    const hasSeconds = workouts.some((workout) => workout.seconds > 0);
+    const hasReps = workouts.some((workout) => workout.reps > 0);
+
+    return !hasSeconds && hasReps ? "reps" : "seconds";
+}
+
+/** Значение на графике и в сводке кардио и растяжки: «5 км», «28:10». */
+export function formatCardioValue(value: number, metric: VolumeMetric): string {
+    if (metric === "meters") {
+        return formatDistance(value);
+    }
+
+    return metric === "seconds" ? formatTime(value) : String(value);
+}
+
+/** Средний темп по подходам, где записаны и время, и дистанция. */
+export function getPace(workouts: ExerciseWorkout[]): string | undefined {
+    let seconds = 0;
+    let meters = 0;
+
+    workouts.forEach((workout) =>
+        workout.setRows.forEach((row) => {
+            if (row.seconds > 0 && row.meters > 0) {
+                seconds += row.count * row.seconds;
+                meters += row.count * row.meters;
+            }
+        })
+    );
+
+    return meters ? formatPace(seconds, meters) : undefined;
 }
 
 /** Объём по датам с разбивкой по нагрузке (несколько записей за день
@@ -48,7 +95,21 @@ export function getVolumePoints(
     const byDate = new Map<string, Map<number, VolumeSegment>>();
 
     workouts.forEach((workout) => {
-        workout.loads.forEach((load) => {
+        // Дистанция по нагрузкам не делится: веса у кардио нет.
+        const loads =
+            metric === "meters"
+                ? [
+                      {
+                          weightKg: 0,
+                          sets: workout.sets,
+                          reps: 0,
+                          seconds: 0,
+                          meters: workout.meters,
+                      },
+                  ]
+                : workout.loads.map((load) => ({ ...load, meters: 0 }));
+
+        loads.forEach((load) => {
             if (load[metric] <= 0) {
                 return;
             }

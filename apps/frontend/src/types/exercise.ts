@@ -50,7 +50,23 @@ export type MovementType =
     | "crunch"
     | "kneeDominant"
     | "hipDominant"
-    | "ankleExtension";
+    | "ankleExtension"
+    | "grip"
+    | "cardio"
+    | "stretching";
+
+/** Направление (см. constants/exerciseDirections.ts). */
+export type ExerciseDirection =
+    | "workout"
+    | "expanders"
+    | "free_weights"
+    | "machines"
+    | "cardio"
+    | "stretching";
+
+/** Что у кардио-упражнения измеряют помимо времени: дистанцию (бег,
+ *  лыжи) или повторения (скакалка). */
+export type CardioMeasure = "distance" | "reps";
 
 export type Exercise = {
     id: string;
@@ -68,6 +84,10 @@ export type Exercise = {
     otherNames: string[];
 
     movementType: MovementType;
+    direction: ExerciseDirection;
+
+    /** Только у кардио (у остальных не используется). */
+    cardioMeasure?: CardioMeasure;
 
     /** Мышцы, на которые упражнение нацелено в первую очередь. */
     targetMuscles: MuscleGroupKey[];

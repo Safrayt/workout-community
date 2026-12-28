@@ -74,6 +74,30 @@ function SegmentDetails({ day, volume }: { day: TrainingDay; volume: TypeVolume 
     );
 }
 
+/** То, что в повторения не входит, отмечается под столбцом значком. */
+const MARKERS = [
+    {
+        key: "cardio",
+        note: "Было кардио",
+        label: "кардио",
+        // Сердце.
+        icon: "M12 21s-8-5.1-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.9-8 11-8 11z",
+        happened: (day: TrainingDay) => day.exercises.some((item) => item.isCardio),
+    },
+    {
+        key: "stretching",
+        note: "Была растяжка",
+        label: "растяжка",
+        // Человек с поднятыми руками.
+        icon: "M12 1.5a2.8 2.8 0 1 1 0 5.600 2.800 2.800 0 0 1 0-5.600zM2.5 5l7 3.500h5l7-3.500 1.500 3-7 4v3l2.500 7.500h-3.500L12 16.500l-3 6H5.500L8 15v-3l-7-4z",
+        happened: (day: TrainingDay) =>
+            day.exercises.some((item) => item.isStretching),
+    },
+] as const;
+
+const markersOf = (day: TrainingDay) =>
+    MARKERS.filter((marker) => marker.happened(day));
+
 function DayDetails({ day }: { day: TrainingDay }) {
     return (
         <>
@@ -84,6 +108,12 @@ function DayDetails({ day }: { day: TrainingDay }) {
             <strong>
                 {day.reps > 0 ? describeReps(day.reps) : "Повторений нет"}
             </strong>
+
+            {markersOf(day).map((marker) => (
+                <span key={marker.key} className="volume-tooltip__date">
+                    {marker.note}
+                </span>
+            ))}
 
             {day.types.length > 0 && (
                 <ul className="volume-tooltip__list">
@@ -119,6 +149,12 @@ export default function ProfileVolume({
         value: day.reps,
         ariaLabel: `${formatFullDate(day.date)}, весь день: ${describeReps(day.reps)}`,
         tooltip: <DayDetails day={day} />,
+        markers: markersOf(day).map((marker) => ({
+            key: marker.key,
+            label: `${formatFullDate(day.date)}: ${marker.label}`,
+            color: movementTypeColors[marker.key],
+            icon: marker.icon,
+        })),
         segments: day.types.map((volume) => ({
             key: volume.type,
             value: volume.reps,
@@ -137,7 +173,15 @@ export default function ProfileVolume({
             <StackedBarChart
                 title="Повторения по датам тренировок"
                 columns={columns}
-                legend={movementTypes.filter((type) => usedTypes.has(type.key))}
+                legend={movementTypes.filter(
+                    (type) =>
+                        usedTypes.has(type.key) ||
+                        MARKERS.some(
+                            (marker) =>
+                                marker.key === type.key &&
+                                days.some(marker.happened)
+                        )
+                )}
                 selected={{ date: selection.date, segmentKey: selection.type }}
                 onSelect={({ date, segmentKey }) =>
                     onSelect({

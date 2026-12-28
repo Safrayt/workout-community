@@ -24,6 +24,7 @@ import {
     formatRowWeight,
     formatTransitionRest,
 } from "../../utils/schemeView";
+import { isApparatusItem } from "../../utils/apparatus";
 
 type ProgramSchemeContentProps = {
     scheme: ProgramScheme;
@@ -223,7 +224,7 @@ export default function ProgramSchemeContent({
                                                                                         {
                                                                                             hasWeight && (
                                                                                                 <span className="program-scheme-content__set-weight">
-                                                                                                    {formatRowWeight(row) || "без веса"}
+                                                                                                    {formatRowWeight(row, isApparatusItem(item)) || "без веса"}
                                                                                                 </span>
                                                                                             )
                                                                                         }

@@ -1,3 +1,4 @@
+import { formatDistance } from "./cardio";
 import type {
     ProgramBlock,
     ProgramBlockItem,
@@ -346,6 +347,15 @@ const REPS_FORMS: [string, string, string] = [
 /** «2 подхода × 6 повторений», «1 подход на максимум». isRecord — это
  *  результат из дневника: показываются и сделанные повторения. */
 export function formatRowSummary(row: ProgramSetRow, isRecord = false): string {
+    if (row.target?.perSide) {
+        const plain = formatRowSummary(
+            { ...row, target: { ...row.target, perSide: undefined } },
+            isRecord
+        );
+
+        return `${plain} на каждую сторону`;
+    }
+
     const { count, target } = row;
     const isEmom = target?.kind === "emom";
     const sets = `${count} ${pluralizeRu(
@@ -382,6 +392,25 @@ export function formatRowSummary(row: ProgramSetRow, isRecord = false): string {
         return `${sets} × ${kind.toUpperCase()} ${formatRestClock(value)}${done}`;
     }
 
+    if (kind === "distance") {
+        const time = target!.duration
+            ? ` за ${formatRestClock(target!.duration)}`
+            : "";
+
+        return `${sets} × ${formatDistance(value)}${time}`;
+    }
+
+    const extra = target!.distance
+        ? `, ${formatDistance(target!.distance)}`
+        : target!.duration
+          ? ` за ${formatRestClock(target!.duration)}`
+          : "";
+
+    // Длинное время — «30:00», а не «1800 секунд».
+    if (kind === "seconds" && value >= 60) {
+        return `${sets} × ${formatRestClock(value)}${done}${extra}`;
+    }
+
     const unit: [string, string, string] =
         kind === "reps" ? REPS_FORMS : ["секунда", "секунды", "секунд"];
 
@@ -390,7 +419,7 @@ export function formatRowSummary(row: ProgramSetRow, isRecord = false): string {
             ? ` (${formatPercentMax(target!.percent)})`
             : "";
 
-    return `${sets} × ${value} ${pluralizeRu(value, unit)}${done}${source}`;
+    return `${sets} × ${value} ${pluralizeRu(value, unit)}${done}${extra}${source}`;
 }
 
 export { formatRowWeight };

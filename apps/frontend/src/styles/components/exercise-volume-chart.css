@@ -103,6 +103,14 @@
     background: var(--movement-color, var(--color-primary));
 }
 
+.volume-chart__segment--unknown {
+    background: color-mix(in srgb, var(--movement-color, var(--color-primary)) 38%, white);
+}
+
+.volume-chart__segment--apparatus {
+    background: color-mix(in srgb, var(--movement-color, var(--color-primary)) 78%, black);
+}
+
 .volume-chart__segment--added {
     background: color-mix(in srgb, var(--movement-color, var(--color-primary)) 55%, black);
 }
@@ -233,4 +241,35 @@
 /* На плашке столбцы уже, чтобы последние даты помещались целиком. */
 .user-exercise-card .volume-chart__column {
     flex-basis: 30px;
+}
+
+/* Отметка под столбцом: место под неё есть у всех столбцов, чтобы даты
+   стояли на одной высоте. */
+.volume-chart__marker-slot {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    height: 20px;
+
+    pointer-events: none;
+}
+
+.volume-chart__marker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 20px;
+    padding: 0;
+
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.volume-chart__marker.is-selected {
+    outline: 2px solid var(--color-text);
+    outline-offset: -1px;
 }

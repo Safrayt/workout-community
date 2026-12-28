@@ -29,7 +29,7 @@ from app.models import User
 from app.models_article import ArticleDB
 from app.models_complex import ComplexDB
 from app.models_event import Event
-from app.models_exercise import ExerciseDB
+from app.models_exercise import BODYWEIGHT_DIRECTIONS, ExerciseDB
 from app.models_playground import Playground, PlaygroundPhoto
 from app.models_program import ProgramDB
 from app import seo_exercise, seo_markdown, seo_meta
@@ -123,13 +123,23 @@ def _markup_lastmod(value: Optional[datetime]) -> str:
     return max(changed, MARKUP_UPDATED_AT.date()).isoformat()
 
 
+def _has_article():
+    """
+    Упражнения со статьёй. Карточки весов и тренажёров без описания в
+    поиск не предлагаются: пустые страницы вредят выдаче всего раздела.
+    """
+    return ExerciseDB.direction.in_(BODYWEIGHT_DIRECTIONS) | (ExerciseDB.description != "")
+
+
 def _page_entries(session: Session) -> Iterable[tuple[str, Optional[str]]]:
     """(путь, дата последнего изменения) всех публичных страниц."""
 
     for path in STATIC_PATHS:
         yield path, None
 
-    for row in session.exec(select(ExerciseDB.id, ExerciseDB.updated_at)):
+    for row in session.exec(
+        select(ExerciseDB.id, ExerciseDB.updated_at).where(_has_article())
+    ):
         yield _path("knowledge", "exercises", row[0]), _markup_lastmod(row[1])
 
     for row in session.exec(select(ComplexDB.id, ComplexDB.updated_at)):
@@ -482,7 +492,10 @@ def _list_links(session: Session, path: str) -> list[tuple[str, str]]:
 
     if path == "/knowledge/exercises":
         rows = session.exec(
-            select(ExerciseDB.id, ExerciseDB.name).order_by(ExerciseDB.name).limit(limit)
+            select(ExerciseDB.id, ExerciseDB.name)
+            .where(_has_article())
+            .order_by(ExerciseDB.name)
+            .limit(limit)
         )
         return [(_path("knowledge", "exercises", i), name) for i, name in rows]
 

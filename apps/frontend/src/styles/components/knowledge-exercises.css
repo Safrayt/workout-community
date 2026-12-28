@@ -172,3 +172,20 @@
 
     color: var(--color-text-secondary);
 }
+
+/* Направления — в одну строку по ширине подписей; на следующую переходят,
+   только когда не хватает ширины страницы (телефон). */
+.exercises-directions {
+    width: fit-content;
+    max-width: 100%;
+}
+
+.exercises-directions .view-switch {
+    flex-wrap: wrap;
+    border-radius: 20px;
+}
+
+.exercises-directions .view-switch__button {
+    flex: 1 0 auto;
+    white-space: nowrap;
+}

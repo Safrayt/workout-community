@@ -97,8 +97,10 @@ def normalize_diary_scheme(raw: Optional[dict]) -> Optional[dict]:
     zeros: list[tuple[int, str]] = []
 
     for index, target in enumerate(_targets(data)):
-        for field in ("value", "reps"):
-            if _is_zero(target.get(field)):
+        for field in ("value", "reps", "distance", "duration"):
+            if field in ("distance", "duration") and _is_zero(target.get(field)):
+                del target[field]
+            elif _is_zero(target.get(field)):
                 zeros.append((index, field))
                 target[field] = 1
 
@@ -174,7 +176,14 @@ def _reps(count: int) -> str:
     return f"{count} {_plural(count, 'повторение', 'повторения', 'повторений')}"
 
 
-def _describe_row(row: dict) -> str:
+def _distance(meters: int) -> str:
+    if meters < 1000:
+        return f"{meters} м"
+
+    return f"{meters / 1000:.2f}".rstrip("0").rstrip(".").replace(".", ",") + " км"
+
+
+def _describe_row(row: dict, apparatus: bool = False) -> str:
     count = row.get("count") or 0
     target = row.get("target") or {}
     kind = target.get("kind")
@@ -191,6 +200,10 @@ def _describe_row(row: dict) -> str:
         text = f"{sets} × {_reps(value)}"
     elif kind == "max":
         text = f"{sets} на максимум: {_reps(value)}"
+    elif kind == "distance":
+        text = f"{sets} × {_distance(value)}"
+    elif kind == "seconds" and value >= 60:
+        text = f"{sets} × {_clock(value)}"
     elif kind == "seconds":
         text = f"{sets} × {value} {_plural(value, 'секунда', 'секунды', 'секунд')}"
     else:
@@ -199,9 +212,21 @@ def _describe_row(row: dict) -> str:
     if target.get("reps") is not None:
         text += f" — {_reps(target['reps'])}"
 
+    if target.get("distance") is not None:
+        text += f", {_distance(target['distance'])}"
+
+    if target.get("duration") is not None:
+        text += f", за {_clock(target['duration'])}"
+
+    if target.get("per_side"):
+        text += " на каждую сторону"
+
     weight = row.get("weight_kg")
 
-    if weight:
+    if weight and apparatus:
+        # Вес снаряда, а не добавка к своему весу.
+        text += f", {f'{weight:g}'.replace('.', ',')} кг"
+    elif weight:
         kilograms = f"{weight:g}".replace(".", ",")
         text += (
             f", помощь {kilograms} кг"
@@ -217,7 +242,11 @@ def _describe_row(row: dict) -> str:
     return text
 
 
-def describe_diary_scheme(scheme: dict, exercise_names: dict[str, str]) -> list[str]:
+def describe_diary_scheme(
+    scheme: dict,
+    exercise_names: dict[str, str],
+    apparatus_ids: frozenset[str] = frozenset(),
+) -> list[str]:
     """Строки схемы для diary.txt."""
     lines: list[str] = []
     blocks = scheme.get("blocks") or []
@@ -244,17 +273,20 @@ def describe_diary_scheme(scheme: dict, exercise_names: dict[str, str]) -> list[
             )
             note = f" ({item['load']})" if item.get("load") else ""
             lines.append(f"    {name}{note}:")
+            apparatus = item.get("exercise_id") in apparatus_ids
 
             rows = item.get("rows") or []
 
             if rows:
-                lines.extend(f"      {_describe_row(row)}" for row in rows)
+                lines.extend(f"      {_describe_row(row, apparatus)}" for row in rows)
             else:
                 # Старый формат комплекса: подходы заданы не строками.
                 target = item.get("target") or {}
                 lines.append(
                     "      "
-                    + _describe_row({"count": block.get("rounds") or 1, "target": target})
+                    + _describe_row(
+                        {"count": block.get("rounds") or 1, "target": target}
+                    )
                 )
 
             if item.get("rest_after"):

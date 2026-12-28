@@ -3,6 +3,7 @@ import StackedBarChart, {
 } from "../StackedBarChart/StackedBarChart";
 
 import {
+    formatCardioValue,
     formatFullDate,
     formatLoad,
     getLoadKind,
@@ -18,17 +19,23 @@ type ExerciseVolumeChartProps = {
     /** Значение, соответствующее полной высоте; по умолчанию — наибольшее
      *  из показанных. Нужно, чтобы при прокрутке масштаб не менялся. */
     scaleMax?: number;
+    /** Вес снаряда: другие подписи и цвет. */
+    apparatus?: boolean;
+    /** Кардио: дистанция и время подписываются по-своему, нагрузки нет. */
+    plain?: boolean;
     emptyText?: string;
 };
 
 const METRIC_TITLES: Record<VolumeMetric, string> = {
     reps: "Повторения по датам",
     seconds: "Секунды по датам",
+    meters: "Дистанция по датам",
 };
 
 const METRIC_FORMS: Record<VolumeMetric, [string, string, string]> = {
     reps: ["повторение", "повторения", "повторений"],
     seconds: ["секунда", "секунды", "секунд"],
+    meters: ["метр", "метра", "метров"],
 };
 
 const LEGEND: { kind: LoadKind; label: string }[] = [
@@ -37,8 +44,15 @@ const LEGEND: { kind: LoadKind; label: string }[] = [
     { kind: "added", label: "Утяжеление" },
 ];
 
-const describeValue = (value: number, metric: VolumeMetric) =>
-    `${value} ${pluralizeRu(value, METRIC_FORMS[metric])}`;
+const APPARATUS_LEGEND = [
+    { kind: "unknown", label: "Вес не указан" },
+    { kind: "apparatus", label: "С весом" },
+];
+
+const describeValue = (value: number, metric: VolumeMetric, plain: boolean) =>
+    plain && metric !== "reps"
+        ? formatCardioValue(value, metric)
+        : `${value} ${pluralizeRu(value, METRIC_FORMS[metric])}`;
 
 /**
  * График объёма одного упражнения по датам тренировок: столбец делится на
@@ -48,29 +62,44 @@ export default function ExerciseVolumeChart({
     points,
     metric,
     scaleMax,
+    apparatus = false,
+    plain = false,
     emptyText = "Объём не записан: укажите подходы в схеме тренировки",
 }: ExerciseVolumeChartProps) {
-    const kinds = new Set(
+    // У снаряда только «с весом» и «вес не указан».
+    const classOf = (weightKg: number) =>
+        plain
+            ? "body"
+            : apparatus
+            ? weightKg
+                ? "apparatus"
+                : "unknown"
+            : getLoadKind(weightKg);
+    const legend = apparatus ? APPARATUS_LEGEND : LEGEND;
+    const kinds = new Set<string>(
         points.flatMap((point) =>
-            point.segments.map((segment) => getLoadKind(segment.weightKg))
+            point.segments.map((segment) => classOf(segment.weightKg))
         )
     );
 
     const columns: BarColumn[] = points.map((point) => ({
         date: point.date,
         value: point.value,
+        label: plain ? formatCardioValue(point.value, metric) : undefined,
         segments: point.segments.map((segment) => ({
             key: String(segment.weightKg),
             value: segment.value,
-            className: `volume-chart__segment--${getLoadKind(segment.weightKg)}`,
-            ariaLabel: `${formatFullDate(point.date)}: ${describeValue(segment.value, metric)}, ${formatLoad(segment.weightKg)}`,
+            className: `volume-chart__segment--${classOf(segment.weightKg)}`,
+            ariaLabel: `${formatFullDate(point.date)}: ${describeValue(segment.value, metric, plain)}${plain ? "" : `, ${formatLoad(segment.weightKg, apparatus)}`}`,
             tooltip: (
                 <>
                     <span className="volume-tooltip__date">
                         {formatFullDate(point.date)}
                     </span>
-                    <strong>{describeValue(segment.value, metric)}</strong>
-                    <span>{formatLoad(segment.weightKg)}</span>
+                    <strong>{describeValue(segment.value, metric, plain)}</strong>
+                    {!plain && (
+                        <span>{formatLoad(segment.weightKg, apparatus)}</span>
+                    )}
                     <span className="volume-tooltip__date">
                         {segment.sets}{" "}
                         {pluralizeRu(segment.sets, ["подход", "подхода", "подходов"])}
@@ -82,9 +111,13 @@ export default function ExerciseVolumeChart({
 
     return (
         <StackedBarChart
-            title={METRIC_TITLES[metric]}
+            title={
+                plain && metric === "seconds"
+                    ? "Время по датам"
+                    : METRIC_TITLES[metric]
+            }
             columns={columns}
-            legend={LEGEND.filter((item) => kinds.has(item.kind)).map(
+            legend={legend.filter((item) => !plain && kinds.has(item.kind)).map(
                 (item) => ({
                     key: item.kind,
                     label: item.label,

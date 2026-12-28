@@ -1,3 +1,4 @@
+import { isBodyweightDirection } from "../constants/exerciseDirections";
 import type { Exercise } from "../types/exercise";
 import type { NewExercise } from "../types/newExercise";
 
@@ -30,6 +31,8 @@ export function exerciseToFormValue(exercise: Exercise): NewExercise {
         nameEn: exercise.nameEn ?? "",
         otherNames: exercise.otherNames,
         movementType: exercise.movementType,
+        direction: exercise.direction,
+        cardioMeasure: exercise.cardioMeasure ?? "distance",
         targetMuscles: exercise.targetMuscles,
         auxiliaryMuscles: exercise.auxiliaryMuscles,
         equipment: exercise.equipment,
@@ -122,7 +125,13 @@ export function validateExerciseForm(value: NewExercise): ExerciseFormErrors {
         errors.targetMuscles = "Выберите хотя бы одну целевую мышцу.";
     }
 
-    if (value.noEquipment && value.equipment.length > 0) {
+    // Оборудование, описание и техника обязательны только для калистеники
+    // (как на сервере).
+    const isWorkout = isBodyweightDirection(value.direction);
+
+    if (!isWorkout) {
+        // оборудование не спрашиваем
+    } else if (value.noEquipment && value.equipment.length > 0) {
         errors.equipment =
             "Нельзя одновременно выбрать оборудование и «Без оборудования».";
     } else if (!value.noEquipment && value.equipment.length === 0) {
@@ -130,13 +139,13 @@ export function validateExerciseForm(value: NewExercise): ExerciseFormErrors {
             "Выберите оборудование или отметьте «Без оборудования».";
     }
 
-    if (value.description.trim() === "") {
+    if (isWorkout && value.description.trim() === "") {
         errors.description = "Заполните блок «Что это такое?».";
     } else if (value.description.trim().length > MAX_DESCRIPTION_LENGTH) {
         errors.description = `Не длиннее ${MAX_DESCRIPTION_LENGTH} символов.`;
     }
 
-    if (value.technique.length === 0) {
+    if (isWorkout && value.technique.length === 0) {
         errors.technique = "Добавьте хотя бы один шаг техники выполнения.";
     } else {
         errors.technique = checkListLimits(value.technique);

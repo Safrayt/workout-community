@@ -1,3 +1,4 @@
+import { formatDistance, formatTime } from "./cardio";
 import type {
     ProgramBlock,
     ProgramBlockItem,
@@ -137,6 +138,25 @@ export function formatDuration(totalSeconds: number): string {
 export function formatTarget(target: ProgramItemTarget | undefined): string {
     if (!target || !target.value || target.value <= 0) {
         return "";
+    }
+
+    if (target.perSide) {
+        return `${formatTarget({ ...target, perSide: undefined })} на каждую сторону`;
+    }
+
+    if (target.kind === "distance") {
+        return target.duration
+            ? `${formatDistance(target.value)} за ${formatTime(target.duration)}`
+            : formatDistance(target.value);
+    }
+
+    // Второе значение кардио: «30 минут, 5 км», «100 повторений за 1:00».
+    if (target.distance || target.duration) {
+        const plain = formatTarget({ kind: target.kind, value: target.value });
+
+        return target.distance
+            ? `${plain}, ${formatDistance(target.distance)}`
+            : `${plain} за ${formatTime(target.duration!)}`;
     }
 
     if (target.kind === "max") {

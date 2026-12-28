@@ -1,3 +1,5 @@
+import { formatDistance } from "./cardio";
+import { isApparatusItem } from "./apparatus";
 import type { ProgramSetRow } from "../types/program";
 
 import { formatCoefficient } from "./percentLabel";
@@ -59,7 +61,8 @@ function formatCell(
     row: ProgramSetRow | undefined,
     /** Общий интервал назван в заголовке — в строках только повторы. */
     isSharedInterval: boolean,
-    isRecord: boolean
+    isRecord: boolean,
+    apparatus: boolean
 ): string {
     const target = row?.target;
 
@@ -82,9 +85,21 @@ function formatCell(
             isRecord && target.reps !== undefined ? `: ${target.reps}` : "";
         value =
             target.kind === "reps"
-                ? String(target.value)
+                ? String(target.value) +
+                  (target.duration
+                      ? ` за ${formatRestClock(target.duration)}`
+                      : "")
                 : target.kind === "seconds"
-                  ? formatSeconds(target.value!) + done
+                  ? formatSeconds(target.value!) +
+                    done +
+                    (target.distance
+                        ? `, ${formatDistance(target.distance)}`
+                        : "")
+                  : target.kind === "distance"
+                    ? formatDistance(target.value!) +
+                      (target.duration
+                          ? ` за ${formatRestClock(target.duration)}`
+                          : "")
                   : target.kind === "max"
                     ? "макс."
                     : target.kind === "percent_max"
@@ -92,7 +107,11 @@ function formatCell(
                     : `${target.kind.toUpperCase()} ${formatRestClock(target.value!)}${done}`;
     }
 
-    const weight = formatRowWeight(row);
+    if (target?.perSide) {
+        value += " на сторону";
+    }
+
+    const weight = formatRowWeight(row, apparatus);
 
     return weight ? `${value} (${weight})` : value;
 }
@@ -142,11 +161,12 @@ export function buildRoundTable(
             .filter((row): row is ProgramSetRow => row !== undefined);
 
         return {
-            cells: sets.map((list) =>
+            cells: sets.map((list, exerciseIndex) =>
                 formatCell(
                     list[round],
                     sharedInterval !== undefined,
-                    isRecord
+                    isRecord,
+                    isApparatusItem(group.exercises[exerciseIndex].item)
                 )
             ),
             // «Все вместе»: внутри интервала пауз нет.

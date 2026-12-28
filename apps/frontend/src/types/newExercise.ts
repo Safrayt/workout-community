@@ -1,4 +1,6 @@
 import type {
+    CardioMeasure,
+    ExerciseDirection,
     ExerciseEquipmentKey,
     MovementType,
     MuscleGroupKey,
@@ -16,6 +18,10 @@ export type NewExercise = {
 
     /** Пустая строка — тип ещё не выбран (проверяется при отправке). */
     movementType: MovementType | "";
+    direction: ExerciseDirection;
+
+    /** Учитывается только у кардио. */
+    cardioMeasure: CardioMeasure;
 
     targetMuscles: MuscleGroupKey[];
     auxiliaryMuscles: MuscleGroupKey[];
@@ -37,6 +43,8 @@ export const EMPTY_NEW_EXERCISE: NewExercise = {
     nameEn: "",
     otherNames: [],
     movementType: "",
+    direction: "workout",
+    cardioMeasure: "distance",
     targetMuscles: [],
     auxiliaryMuscles: [],
     equipment: [],

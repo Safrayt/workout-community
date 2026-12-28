@@ -1,4 +1,4 @@
-import { movementTypes } from "../constants/movementTypes";
+import { strengthMovementTypes } from "../constants/movementTypes";
 import type { MovementType, MuscleGroupKey } from "../types/exercise";
 import type { UserExercise } from "./userExercises";
 
@@ -8,6 +8,9 @@ export type DayExercise = {
     movementType: MovementType;
     reps: number;
     seconds: number;
+    meters: number;
+    isCardio: boolean;
+    isStretching: boolean;
     targetMuscles: MuscleGroupKey[];
     auxiliaryMuscles: MuscleGroupKey[];
 };
@@ -69,6 +72,9 @@ export function getTrainingDays(items: UserExercise[]): TrainingDay[] {
                 movementType: exercise.movementType,
                 reps: (previous?.reps ?? 0) + reps,
                 seconds: (previous?.seconds ?? 0) + workout.seconds,
+                meters: (previous?.meters ?? 0) + workout.meters,
+                isCardio: exercise.direction === "cardio",
+                isStretching: exercise.direction === "stretching",
                 targetMuscles: exercise.targetMuscles,
                 auxiliaryMuscles: exercise.auxiliaryMuscles,
             });
@@ -86,7 +92,9 @@ export function getTrainingDays(items: UserExercise[]): TrainingDay[] {
             const exercises = [...day.exercises.values()].sort(
                 (a, b) => b.reps - a.reps || a.name.localeCompare(b.name, "ru")
             );
-            const types = movementTypes.flatMap(({ key }) => {
+            // Кардио в повторения не входит (прыжки на скакалке тоже):
+            // такой день отмечается на графике значком.
+            const types = strengthMovementTypes.flatMap(({ key }) => {
                 const withReps = exercises.filter(
                     (item) => item.movementType === key && item.reps > 0
                 );

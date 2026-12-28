@@ -1,5 +1,6 @@
 import type { ProgramScheme } from "../types/program";
 
+import { cardioMeasureOfItem, isStretchingItem } from "./apparatus";
 import { buildRunSteps } from "./programRun";
 
 export type SchemeVolume = {
@@ -37,6 +38,11 @@ export function getSchemeVolume(scheme: ProgramScheme): SchemeVolume {
     for (const step of buildRunSteps(scheme)) {
         result.sets += 1;
 
+        // Кардио (и прыжки на скакалке) и растяжка в повторения не входят.
+        if (cardioMeasureOfItem(step.item) || isStretchingItem(step.item)) {
+            continue;
+        }
+
         if (step.together) {
             // EMOM «все вместе»: за один интервал — повторения каждого
             // упражнения сета.
@@ -48,22 +54,25 @@ export function getSchemeVolume(scheme: ProgramScheme): SchemeVolume {
             continue;
         }
 
+        // «На каждую сторону»: в объём идут обе.
+        const sides = step.item.target?.perSide ? 2 : 1;
+
         switch (step.targetKind) {
             case "reps":
-                result.reps += step.targetValue;
+                result.reps += step.targetValue * sides;
                 break;
             case "max":
-                result.reps += step.targetValue;
+                result.reps += step.targetValue * sides;
                 result.isApproximate = true;
                 break;
             case "amrap":
             case "emom":
-                result.reps += step.targetReps;
+                result.reps += step.targetReps * sides;
                 result.isApproximate = true;
                 break;
             case "seconds":
                 if (step.trackReps) {
-                    result.reps += step.targetReps;
+                    result.reps += step.targetReps * sides;
                     result.isApproximate = true;
                 }
                 break;

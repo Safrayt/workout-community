@@ -431,12 +431,52 @@ def _run_migrations() -> None:
             _add_column_if_missing(
                 connection, "user", "token_version", "INTEGER NOT NULL DEFAULT 0"
             )
+            # Дополнительные направления упражнений в настройках профиля.
+            # Категория «Подвесы» убрана — её переключатель не нужен.
+            _drop_column_if_exists(connection, "user", "show_suspension")
+            _add_column_if_missing(
+                connection, "user", "show_expanders", boolean_default_false
+            )
+            _add_column_if_missing(
+                connection, "user", "show_free_weights", boolean_default_false
+            )
+            _add_column_if_missing(
+                connection, "user", "show_machines", boolean_default_false
+            )
+            _add_column_if_missing(
+                connection, "user", "show_cardio", boolean_default_false
+            )
+            _add_column_if_missing(
+                connection, "user", "show_stretching", boolean_default_false
+            )
             # Система опыта убрана — см. _drop_column_if_exists.
             _drop_column_if_exists(connection, "user", "experience")
 
         if "eventregistration" in existing_tables:
             _drop_column_if_exists(
                 connection, "eventregistration", "experience_awarded"
+            )
+
+        # Направление упражнения: всё, что уже есть в базе, — воркаут.
+        if "exercise" in existing_tables:
+            _add_column_if_missing(
+                connection,
+                "exercise",
+                "direction",
+                "VARCHAR NOT NULL DEFAULT 'workout'",
+            )
+            # «Подвесы» объединены с калистеникой (ключ «workout»).
+            connection.exec_driver_sql(
+                "UPDATE exercise SET direction = 'workout' "
+                "WHERE direction = 'suspension'"
+            )
+
+        if "exercise" in existing_tables:
+            _add_column_if_missing(
+                connection,
+                "exercise",
+                "cardio_measure",
+                "VARCHAR NOT NULL DEFAULT 'distance'",
             )
 
         # Город по-русски для заголовка страницы площадки в поиске.

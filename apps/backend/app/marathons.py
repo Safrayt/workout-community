@@ -17,6 +17,7 @@ from sqlmodel import Session, select
 from app.exercise_stats import scheme_volume
 from app.models import User
 from app.models_diary import WorkoutEntry
+from app.models_exercise import BODYWEIGHT_DIRECTIONS, OWN_TYPE_DIRECTIONS
 from app.models_exercise import ExerciseDB as Exercise
 from app.models_marathon import (
     GRACE_DAYS,
@@ -60,7 +61,17 @@ def counted_exercises(
             "movement_type": exercise.movement_type,
         }
         for exercise in session.exec(select(Exercise)).all()
-        if exercise.movement_type in types or exercise.id in ids
+        # Тип движения берёт в зачёт калистенику: веса и тренажёры
+        # попадают в марафон, лишь если выбраны поимённо.
+        # Кардио и растяжку марафоны не считают вовсе.
+        if exercise.direction not in OWN_TYPE_DIRECTIONS
+        and (
+            (
+                exercise.direction in BODYWEIGHT_DIRECTIONS
+                and exercise.movement_type in types
+            )
+            or exercise.id in ids
+        )
     }
 
 

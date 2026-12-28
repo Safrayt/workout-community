@@ -442,6 +442,7 @@ class ExerciseSetRowRead(SQLModel):
     count: int
     reps: int
     seconds: int
+    meters: int = 0
     # Как в ExerciseLoadRead.
     weight_kg: float
     # Пауза после подхода, секунды; None — не указана.
@@ -449,6 +450,8 @@ class ExerciseSetRowRead(SQLModel):
     # Повторения набраны за время AMRAP: в максимум для «% от максимума»
     # такой подход не идёт.
     is_amrap: bool = False
+    # reps и seconds даны на одну сторону из двух.
+    per_side: bool = False
 
 
 class ExerciseWorkoutRead(SQLModel):
@@ -464,6 +467,8 @@ class ExerciseWorkoutRead(SQLModel):
     sets: int
     reps: int
     seconds: int
+    meters: int = 0
+    best_set_meters: int = 0
     best_set_reps: int
     best_set_seconds: int
     max_added_weight_kg: Optional[float] = None

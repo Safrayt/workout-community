@@ -3,7 +3,7 @@ import "../../styles/components/complex-movement-filter.css";
 
 import type { MovementType } from "../../types/complex";
 
-import { movementTypes } from "../../constants/movementTypes";
+import { strengthMovementTypes } from "../../constants/movementTypes";
 
 type ComplexMovementFilterProps = {
     selectedTypes: MovementType[];
@@ -37,7 +37,7 @@ export default function ComplexMovementFilter({
 
             <div className="exercise-filters__chips">
                 {
-                    movementTypes.map((type) => {
+                    strengthMovementTypes.map((type) => {
                         const isActive = selectedTypes.includes(type.key);
 
                         return (

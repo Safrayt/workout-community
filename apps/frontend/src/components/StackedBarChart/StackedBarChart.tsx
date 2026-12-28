@@ -25,6 +25,17 @@ export type BarSegment = {
 export type BarColumn = {
     date: string;
     value: number;
+    /** Подпись над столбцом, если нужна не само число. */
+    label?: string;
+    /** Отметки под столбцом («в этот день было кардио», растяжка);
+     *  каждую можно выбрать, как участок. */
+    markers?: {
+        key: string;
+        label: string;
+        color: string;
+        /** Контур значка в поле 24×24. */
+        icon: string;
+    }[];
     /** Снизу вверх. */
     segments: BarSegment[];
     /** Подпись и подсказка всего столбца — когда его можно выбрать. */
@@ -252,7 +263,7 @@ export default function StackedBarChart({
 
                             <div className="volume-chart__track">
                                 <span className="volume-chart__value">
-                                    {point.value || "—"}
+                                    {point.value ? point.label ?? point.value : "—"}
                                 </span>
 
                                 <div
@@ -326,6 +337,42 @@ export default function StackedBarChart({
                                     })}
                                 </div>
                             </div>
+
+                            {columns.some((column) => column.markers?.length) && (
+                                <span className="volume-chart__marker-slot">
+                                    {point.markers?.map((marker) => (
+                                        <button
+                                            key={marker.key}
+                                            type="button"
+                                            className={
+                                                isSelected &&
+                                                selected.segmentKey === marker.key
+                                                    ? "volume-chart__marker is-selected"
+                                                    : "volume-chart__marker"
+                                            }
+                                            style={{ color: marker.color }}
+                                            aria-label={marker.label}
+                                            title={marker.label}
+                                            onClick={() =>
+                                                onSelect?.({
+                                                    date: point.date,
+                                                    segmentKey: marker.key,
+                                                })
+                                            }
+                                        >
+                                            <svg
+                                                viewBox="0 0 24 24"
+                                                width="14"
+                                                height="14"
+                                                fill="currentColor"
+                                                aria-hidden="true"
+                                            >
+                                                <path d={marker.icon} />
+                                            </svg>
+                                        </button>
+                                    ))}
+                                </span>
+                            )}
 
                             <span className="volume-chart__date">
                                 {formatShortDate(point.date)}

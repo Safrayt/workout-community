@@ -1,5 +1,23 @@
 import { useState } from "react";
 
+import { useExercises } from "../../context/ExerciseContext";
+import {
+    getCardioMeasure,
+    isStretching,
+    rowFamily,
+    isApparatus,
+    isApparatusExercise,
+    isApparatusItem,
+} from "../../utils/apparatus";
+import {
+    cardioKinds,
+    MAX_CARDIO_REPS,
+    MAX_CARDIO_SECONDS,
+    targetExtra,
+    withTargetExtra,
+} from "../../utils/cardio";
+import { createRows } from "../../utils/schemeEdit";
+import DistanceInput from "../CardioFields/DistanceInput";
 import ExerciseSearchBox from "../ExerciseSearchBox/ExerciseSearchBox";
 
 import type {
@@ -162,7 +180,7 @@ export function ClockField({
                     label={`${label}: минуты`}
                     value={minutes}
                     min={0}
-                    max={60}
+                    max={Math.floor(max / 60)}
                     onChange={(next) => update(next, seconds)}
                 />
                 <span aria-hidden="true">:</span>
@@ -250,6 +268,10 @@ export function SetFields({
     const kind = row.target?.kind ?? "reps";
     const isEmom = kind === "emom";
     const isTimed = kind === "seconds" || kind === "amrap" || isEmom;
+    const { exercises } = useExercises();
+    const direction = exercises.find((item) => item.id === exerciseId)?.direction;
+    const apparatus = isApparatus(exerciseId);
+    const cardio = getCardioMeasure(exerciseId);
     const countsReps =
         kind === "amrap" ||
         isEmom ||
@@ -257,6 +279,155 @@ export function SetFields({
 
     const setTarget = (patch: Partial<NonNullable<ProgramSetRow["target"]>>) =>
         onChange({ ...row, target: { ...row.target, kind, ...patch } });
+
+    if (isStretching(exerciseId)) {
+        return (
+            <>
+                <Field label="Тип">
+                    <select
+                        className="scheme-block__input"
+                        aria-label="Тип подхода"
+                        value={kind}
+                        onChange={(event) =>
+                            onKindChange(event.target.value as ProgramTargetKind)
+                        }
+                    >
+                        <option value="seconds">Время</option>
+                        <option value="reps">Повторения</option>
+                    </select>
+                </Field>
+
+                {kind === "reps" ? (
+                    <Field label="Повторы">
+                        <NumberField
+                            label="Число повторений"
+                            value={row.target?.value}
+                            min={minReps}
+                            max={MAX_TARGET_REPS}
+                            onChange={(value) => setTarget({ value })}
+                        />
+                    </Field>
+                ) : (
+                    <ClockField
+                        label="Время"
+                        value={row.target?.value}
+                        max={MAX_TARGET_SECONDS}
+                        onChange={(value) =>
+                            setTarget({
+                                value: isRecord ? value : value || undefined,
+                            })
+                        }
+                    />
+                )}
+
+                <label className="scheme-block__check">
+                    <input
+                        type="checkbox"
+                        checked={row.target?.perSide === true}
+                        onChange={(event) =>
+                            setTarget({
+                                perSide: event.target.checked || undefined,
+                            })
+                        }
+                    />
+                    На каждую сторону
+                </label>
+            </>
+        );
+    }
+
+    if (cardio) {
+        const target = { ...row.target, kind };
+        const extra = targetExtra(target, cardio);
+        const setExtra = (next: number | undefined) =>
+            onChange({ ...row, target: withTargetExtra(target, cardio, next) });
+        const optional = isRecord ? "" : " (необязательно)";
+
+        return (
+            <>
+                <Field label="Тип">
+                    <select
+                        className="scheme-block__input"
+                        aria-label="Тип подхода"
+                        value={kind}
+                        onChange={(event) =>
+                            onKindChange(event.target.value as ProgramTargetKind)
+                        }
+                    >
+                        {cardioKinds(cardio).map((option) => (
+                            <option key={option.value} value={option.value}>
+                                {option.label}
+                            </option>
+                        ))}
+                    </select>
+                </Field>
+
+                {kind === "distance" ? (
+                    <Field label="Дистанция">
+                        <span className="scheme-block__clock">
+                            <DistanceInput
+                                label="Дистанция"
+                                inputClassName="scheme-block__input scheme-block__input--number"
+                                value={target.value}
+                                onChange={(value) => setTarget({ value })}
+                            />
+                        </span>
+                    </Field>
+                ) : kind === "reps" ? (
+                    <Field label="Повторы">
+                        <NumberField
+                            label="Число повторений"
+                            value={target.value}
+                            min={minReps}
+                            max={MAX_CARDIO_REPS}
+                            onChange={(value) => setTarget({ value })}
+                        />
+                    </Field>
+                ) : (
+                    <ClockField
+                        label="Время"
+                        value={target.value}
+                        max={MAX_CARDIO_SECONDS}
+                        onChange={(value) =>
+                            setTarget({
+                                value: isRecord ? value : value || undefined,
+                            })
+                        }
+                    />
+                )}
+
+                {kind !== "seconds" ? (
+                    <ClockField
+                        label={`Время${optional}`}
+                        value={extra}
+                        max={MAX_CARDIO_SECONDS}
+                        onChange={setExtra}
+                    />
+                ) : cardio === "reps" ? (
+                    <Field label={`Повторы${optional}`}>
+                        <NumberField
+                            label="Повторения за это время"
+                            value={extra}
+                            min={1}
+                            max={MAX_CARDIO_REPS}
+                            onChange={setExtra}
+                        />
+                    </Field>
+                ) : (
+                    <Field label={`Дистанция${optional}`}>
+                        <span className="scheme-block__clock">
+                            <DistanceInput
+                                label="Дистанция за это время"
+                                inputClassName="scheme-block__input scheme-block__input--number"
+                                value={extra}
+                                onChange={setExtra}
+                            />
+                        </span>
+                    </Field>
+                )}
+            </>
+        );
+    }
 
     return (
         <>
@@ -384,42 +555,97 @@ export function SetFields({
                 )
             }
 
-            <Field label="Вес">
-                <select
-                    className="scheme-block__input"
-                    aria-label="Дополнительный вес или помощь"
-                    value={row.weightKind ?? ""}
-                    onChange={(event) => {
-                        const weightKind =
-                            (event.target.value as ProgramWeightKind) || undefined;
-
-                        onChange({
-                            ...row,
-                            weightKind,
-                            weightKg: weightKind ? row.weightKg : undefined,
-                        });
-                    }}
-                >
-                    <option value="">Без веса</option>
-                    <option value="added">Доп. вес</option>
-                    <option value="assist">Помощь</option>
-                </select>
-            </Field>
-
             {
-                row.weightKind && (
-                    <Field label="кг">
-                        <NumberField
-                            label={row.weightKind === "added" ? "Дополнительный вес, кг" : "Помощь, кг"}
-                            value={row.weightKg}
-                            min={0.01}
-                            max={MAX_WEIGHT_KG}
-                            decimal
-                            onChange={(weightKg) => onChange({ ...row, weightKg })}
-                        />
-                    </Field>
-                )
+                // Отметка остаётся видна и у другого упражнения, если уже
+                // стоит, — чтобы её можно было снять.
+                (direction === "expanders" || row.target?.perSide) &&
+                    (kind === "reps" || kind === "seconds" || kind === "max") && (
+                        <label className="scheme-block__check">
+                            <input
+                                type="checkbox"
+                                checked={row.target?.perSide === true}
+                                onChange={(event) =>
+                                    setTarget({
+                                        perSide: event.target.checked || undefined,
+                                    })
+                                }
+                            />
+                            На каждую сторону
+                        </label>
+                    )
             }
+
+            {apparatus ? (
+                <Field
+                    label={
+                        direction === "expanders"
+                            ? "Нагрузка эспандера, кг"
+                            : direction === "free_weights"
+                              ? "Вес снаряда, кг"
+                              : "Вес, кг"
+                    }
+                >
+                    <NumberField
+                        label={
+                            direction === "expanders"
+                                ? "Нагрузка эспандера, кг"
+                                : direction === "free_weights"
+                                  ? "Вес снаряда, кг"
+                                  : "Вес на тренажёре, кг"
+                        }
+                        value={row.weightKg}
+                        min={0.01}
+                        max={MAX_WEIGHT_KG}
+                        decimal
+                        onChange={(weightKg) =>
+                            onChange({
+                                ...row,
+                                weightKind: weightKg ? "added" : undefined,
+                                weightKg,
+                            })
+                        }
+                    />
+                </Field>
+            ) : (
+                <>
+                <Field label="Вес">
+                    <select
+                        className="scheme-block__input"
+                        aria-label="Дополнительный вес или помощь"
+                        value={row.weightKind ?? ""}
+                        onChange={(event) => {
+                            const weightKind =
+                                (event.target.value as ProgramWeightKind) || undefined;
+
+                            onChange({
+                                ...row,
+                                weightKind,
+                                weightKg: weightKind ? row.weightKg : undefined,
+                            });
+                        }}
+                    >
+                        <option value="">Без веса</option>
+                        <option value="added">Доп. вес</option>
+                        <option value="assist">Помощь</option>
+                    </select>
+                </Field>
+
+                {
+                    row.weightKind && (
+                        <Field label="кг">
+                            <NumberField
+                                label={row.weightKind === "added" ? "Дополнительный вес, кг" : "Помощь, кг"}
+                                value={row.weightKg}
+                                min={0.01}
+                                max={MAX_WEIGHT_KG}
+                                decimal
+                                onChange={(weightKg) => onChange({ ...row, weightKg })}
+                            />
+                        </Field>
+                    )
+                }
+                </>
+            )}
 
             {
                 kind === "percent_max" && (
@@ -438,13 +664,48 @@ export type Replacement =
  *  прежнему, поэтому убирается. */
 export function replaceExercise(
     item: ProgramBlockItem,
-    exercise: Replacement
+    exercise: Replacement,
+    /** Вес снаряда и добавка к своему весу — разные величины: при смене
+     *  одного на другое прежние килограммы не переносятся. */
+    resetWeight = false
 ): ProgramBlockItem {
     const { target, rounds, groupWithPrevious, restAfter } = item;
+    // Силовые, кардио и растяжка записываются по-разному (и у разных
+    // кардиоупражнений — тоже): цели тогда начинаются заново, число
+    // подходов и отдых остаются.
+    const previous = rowFamily(
+        item.kind === "exercise" ? item.exerciseId : undefined
+    );
+    const next = rowFamily(
+        exercise.kind === "exercise" ? exercise.exerciseId : undefined
+    );
+
+    if (previous !== next) {
+        const fresh = createRows(
+            exercise.kind === "exercise" ? exercise.exerciseId : undefined
+        )[0].target;
+
+        return {
+            ...exercise,
+            rows: item.rows?.map((row) => ({
+                count: row.count,
+                rest: row.rest,
+                target: fresh ? { ...fresh } : undefined,
+            })),
+            groupWithPrevious,
+            restAfter,
+        };
+    }
 
     return {
         ...exercise,
-        rows: item.rows,
+        rows: resetWeight
+            ? item.rows?.map((row) => ({
+                  ...row,
+                  weightKind: undefined,
+                  weightKg: undefined,
+              }))
+            : item.rows,
         target,
         rounds,
         groupWithPrevious,
@@ -461,7 +722,7 @@ export function ReplacePanel({
 }: {
     item: ProgramBlockItem;
     name: string;
-    onSelect: (exercise: Replacement) => void;
+    onSelect: (exercise: Replacement, resetWeight: boolean) => void;
     onCancel: () => void;
 }) {
     return (
@@ -472,13 +733,17 @@ export function ReplacePanel({
                     item.kind === "exercise" ? [item.exerciseId] : undefined
                 }
                 onSelect={(exercise) =>
-                    onSelect({ kind: "exercise", exerciseId: exercise.id })
+                    onSelect(
+                        { kind: "exercise", exerciseId: exercise.id },
+                        isApparatusExercise(exercise) !== isApparatusItem(item)
+                    )
                 }
                 emptyText="В базе нет других упражнений."
             />
 
             <p className="scheme-block__hint">
-                Подходы, повторения, вес и отдых останутся.
+                Подходы, повторения и отдых останутся, вес — если упражнение
+                того же рода (свой вес или снаряд).
                 {item.load ? " Примечание к прежнему упражнению уберётся." : ""}
             </p>
 
@@ -486,7 +751,9 @@ export function ReplacePanel({
                 <button
                     type="button"
                     className="scheme-block__button"
-                    onClick={() => onSelect({ kind: "text", text: "" })}
+                    onClick={() =>
+                        onSelect({ kind: "text", text: "" }, isApparatusItem(item))
+                    }
                 >
                     Своё упражнение (нет в базе)
                 </button>

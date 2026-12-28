@@ -15,7 +15,10 @@ import ViewSwitch from "../../components/ViewSwitch/ViewSwitch";
 
 import "../../styles/components/knowledge-exercises.css";
 
-import type { MuscleGroupKey } from "../../types/exercise";
+import type {
+    ExerciseDirection,
+    MuscleGroupKey,
+} from "../../types/exercise";
 
 import { useIsAdmin } from "../../context/CurrentUserContext";
 import { useExercises } from "../../context/ExerciseContext";
@@ -31,6 +34,11 @@ import {
     writeExerciseFilters,
     type ExerciseFilterState,
 } from "../../utils/exerciseFilters";
+import {
+    exerciseDirections,
+    hasOwnType,
+    isBodyweightDirection,
+} from "../../constants/exerciseDirections";
 import { pluralizeRu } from "../../utils/pluralize";
 
 /**
@@ -207,7 +215,33 @@ export default function KnowledgeExercises() {
     function handleResetAll() {
         setSelectedExerciseId(null);
         setSearchText("");
-        updateFilters(emptyExerciseFilters);
+        updateFilters({
+            ...emptyExerciseFilters,
+            direction: filters.direction,
+        });
+    }
+
+    // Вкладки появляются, только когда в базе есть что-то кроме воркаута.
+    const directionOptions = exerciseDirections.filter(
+        (item) =>
+            item.key === "workout" ||
+            item.key === filters.direction ||
+            exercises.some((exercise) => exercise.direction === item.key)
+    );
+    const isWorkout = isBodyweightDirection(filters.direction);
+
+    function handleDirectionChange(direction: ExerciseDirection) {
+        // Площадки и их оборудование относятся только к калистенике.
+        setMapView("muscles");
+        setSelectedExerciseId(null);
+        updateFilters({
+            ...filters,
+            direction,
+            playgroundId: "",
+            // У кардио фильтра по типу движения нет — выбранный в другой
+            // вкладке скрыл бы весь список.
+            movementTypes: hasOwnType(direction) ? [] : filters.movementTypes,
+        });
     }
 
     const legendItems: MuscleMapLegendItem[] = [];
@@ -237,19 +271,35 @@ export default function KnowledgeExercises() {
                 )
             }
 
+            {directionOptions.length > 1 && (
+                <div className="exercises-map-switch exercises-directions">
+                    <ViewSwitch
+                        ariaLabel="Направление упражнений"
+                        options={directionOptions.map((item) => ({
+                            value: item.key,
+                            label: item.label,
+                        }))}
+                        value={filters.direction}
+                        onChange={handleDirectionChange}
+                    />
+                </div>
+            )}
+
             <h3>{mapView === "muscles" ? "Карта мышц" : "Карта площадок"}</h3>
 
-            <div className="exercises-map-switch">
-                <ViewSwitch
-                    ariaLabel="Какую карту показывать"
-                    options={[
-                        { value: "muscles", label: "Карта мышц" },
-                        { value: "playgrounds", label: "Карта площадок" },
-                    ]}
-                    value={mapView}
-                    onChange={setMapView}
-                />
-            </div>
+            {isWorkout && (
+                <div className="exercises-map-switch">
+                    <ViewSwitch
+                        ariaLabel="Какую карту показывать"
+                        options={[
+                            { value: "muscles", label: "Карта мышц" },
+                            { value: "playgrounds", label: "Карта площадок" },
+                        ]}
+                        value={mapView}
+                        onChange={setMapView}
+                    />
+                </div>
+            )}
 
             <p className="exercises-hint">
                 {

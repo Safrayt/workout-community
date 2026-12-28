@@ -33,6 +33,11 @@ export type ApiUser = {
     // Только в ответе /users/me (профиль самого пользователя); в
     // чужих профилях поля нет.
     has_recovery_key?: boolean;
+    show_expanders?: boolean;
+    show_free_weights?: boolean;
+    show_machines?: boolean;
+    show_cardio?: boolean;
+    show_stretching?: boolean;
 };
 
 function omitUndefined(
@@ -69,6 +74,11 @@ export function mapApiUserToUser(apiUser: ApiUser): User {
         socialLinks,
         privacySettings,
         isAdmin: apiUser.is_admin,
+        showExpanders: apiUser.show_expanders,
+        showFreeWeights: apiUser.show_free_weights,
+        showMachines: apiUser.show_machines,
+        showCardio: apiUser.show_cardio,
+        showStretching: apiUser.show_stretching,
         isFeedRestricted: apiUser.is_feed_restricted,
         lastSeenAt: apiUser.last_seen_at ?? undefined,
         hasRecoveryKey: apiUser.has_recovery_key,
@@ -103,6 +113,26 @@ export function mapUserPatchToApi(
         apiPatch.social_youtube = links.youtube || null;
         apiPatch.social_github = links.github || null;
         apiPatch.social_website = links.website || null;
+    }
+
+    if (patch.showExpanders !== undefined) {
+        apiPatch.show_expanders = patch.showExpanders;
+    }
+
+    if (patch.showFreeWeights !== undefined) {
+        apiPatch.show_free_weights = patch.showFreeWeights;
+    }
+
+    if (patch.showMachines !== undefined) {
+        apiPatch.show_machines = patch.showMachines;
+    }
+
+    if (patch.showCardio !== undefined) {
+        apiPatch.show_cardio = patch.showCardio;
+    }
+
+    if (patch.showStretching !== undefined) {
+        apiPatch.show_stretching = patch.showStretching;
     }
 
     if (patch.privacySettings !== undefined) {

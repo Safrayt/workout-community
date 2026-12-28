@@ -2,7 +2,8 @@ import { useState } from "react";
 
 import Input from "../ui/Input/Input";
 
-import { movementTypes } from "../../constants/movementTypes";
+import { exerciseDirections, isBodyweightDirection } from "../../constants/exerciseDirections";
+import { strengthMovementTypes } from "../../constants/movementTypes";
 import type { Exercise } from "../../types/exercise";
 import type { MarathonSelection } from "../../types/marathon";
 import { toggleExercise, toggleType } from "../../utils/marathon";
@@ -43,9 +44,11 @@ export default function MarathonExercisePicker({
                 Галочка у типа движения выбирает его целиком, включая
                 упражнения, которые добавят в базу позже. Разверните тип, чтобы
                 выбрать отдельные.
+                Эспандеры, веса и тренажёры в тип движения не входят: их отмечают
+                по одному.
             </p>
 
-            {movementTypes.map((type) => {
+            {strengthMovementTypes.map((type) => {
                 const own = exercises.filter(
                     (exercise) => exercise.movementType === type.key
                 );
@@ -104,7 +107,9 @@ export default function MarathonExercisePicker({
                                 <span className="marathon-picker__name">{type.label}</span>
                                 <span className="marathon-muted">
                                     {isFull
-                                        ? "всё движение"
+                                        ? count > 0
+                                            ? `всё движение + ${count}`
+                                            : "всё движение"
                                         : count > 0
                                           ? `${count} из ${own.length}`
                                           : `${own.length} упр.`}
@@ -120,7 +125,7 @@ export default function MarathonExercisePicker({
                                         <input
                                             type="checkbox"
                                             checked={
-                                                isFull ||
+                                                (isFull && isBodyweightDirection(exercise.direction)) ||
                                                 value.exerciseIds.includes(exercise.id)
                                             }
                                             onChange={() =>
@@ -130,6 +135,15 @@ export default function MarathonExercisePicker({
                                             }
                                         />
                                         {exercise.name}
+                                        {exercise.direction !== "workout" && (
+                                            <span className="marathon-muted">
+                                                {" "}
+                                                ·{" "}
+                                                {exerciseDirections.find(
+                                                    (item) => item.key === exercise.direction
+                                                )?.label.toLowerCase()}
+                                            </span>
+                                        )}
                                     </label>
                                 ))}
                             </div>
